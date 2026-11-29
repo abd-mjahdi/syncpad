@@ -1,7 +1,38 @@
 
+import { useState } from "react";
+import { register } from "../services/authService";
 import "../auth.css";
 
 function RegisterPage() {
+  // Form state
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  // UI state
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await register({
+        username,
+        email,
+        password,
+      });
+
+      console.log("Registration successful:", result);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="auth-container">
       <div className="auth-card">
@@ -9,13 +40,16 @@ function RegisterPage() {
           <h1>Create an account</h1>
         </div>
 
-        <form className="auth-form">
+        <form className="auth-form" onSubmit={handleSubmit}>
           <div className="form-group">
             <label htmlFor="name">Username</label>
             <input
               id="name"
               type="text"
               placeholder="Your username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
             />
           </div>
 
@@ -25,6 +59,9 @@ function RegisterPage() {
               id="email"
               type="email"
               placeholder="name@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
             />
           </div>
 
@@ -34,11 +71,20 @@ function RegisterPage() {
               id="password"
               type="password"
               placeholder="Create a password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
             />
           </div>
 
-          <button type="submit" className="auth-button">
-            Create account
+          {error && <p className="error-message">{error}</p>}
+
+          <button
+            type="submit"
+            className="auth-button"
+            disabled={loading}
+          >
+            {loading ? "Creating account..." : "Create account"}
           </button>
         </form>
 

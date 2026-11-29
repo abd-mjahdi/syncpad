@@ -1,7 +1,39 @@
 
+import { useState } from "react";
+import { login } from "../services/authService";
 import "../auth.css";
 
 function LoginPage() {
+  // Form state
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  // UI state
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await login({
+        email,
+        password,
+      });
+
+      console.log("Login successful:", result);
+
+      // TODO: Handle authentication persistence and redirect
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="auth-container">
       <div className="auth-card">
@@ -9,13 +41,16 @@ function LoginPage() {
           <h1>Welcome back</h1>
         </div>
 
-        <form className="auth-form">
+        <form className="auth-form" onSubmit={handleSubmit}>
           <div className="form-group">
             <label htmlFor="email">Email</label>
             <input
               id="email"
               type="email"
               placeholder="name@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
             />
           </div>
 
@@ -24,15 +59,25 @@ function LoginPage() {
               <label htmlFor="password">Password</label>
               <a href="#">Forgot password?</a>
             </div>
+
             <input
               id="password"
               type="password"
               placeholder="Enter your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
             />
           </div>
 
-          <button type="submit" className="auth-button">
-            Sign in
+          {error && <p className="error-message">{error}</p>}
+
+          <button
+            type="submit"
+            className="auth-button"
+            disabled={loading}
+          >
+            {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>
 
