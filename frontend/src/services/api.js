@@ -9,10 +9,13 @@ const api = async (endpoint, options = {}) => {
     },
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.message || "Something went wrong");
+    const error = new Error(data.message || "Something went wrong");
+    error.status = response.status;
+    console.log(response);
+    throw error;
   }
 
   return data;

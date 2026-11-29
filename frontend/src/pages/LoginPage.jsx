@@ -1,9 +1,12 @@
 
 import { useState } from "react";
 import { login } from "../services/authService";
+import { useNavigate } from "react-router-dom";
 import "../auth.css";
 
 function LoginPage() {
+  const navigate = useNavigate();
+  
   // Form state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,7 +27,12 @@ function LoginPage() {
         password,
       });
 
+      localStorage.setItem("token", result.token);
+      localStorage.setItem("user", JSON.stringify(result.user));
+
       console.log("Login successful:", result);
+
+      navigate("/dashboard");
 
       // TODO: Handle authentication persistence and redirect
     } catch (error) {

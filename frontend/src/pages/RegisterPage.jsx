@@ -1,9 +1,12 @@
 
 import { useState } from "react";
 import { register } from "../services/authService";
+import { useNavigate } from "react-router-dom";
 import "../auth.css";
 
 function RegisterPage() {
+  const navigate = useNavigate();
+  
   // Form state
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -26,6 +29,8 @@ function RegisterPage() {
       });
 
       console.log("Registration successful:", result);
+      navigate("/login");
+      
     } catch (error) {
       setError(error.message);
     } finally {
