@@ -8,15 +8,27 @@ function authHeaders() {
   return { Authorization: `Bearer ${token}` };
 }
 
+function getUser() {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+}
+
 function Editor() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const user = getUser();
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
 
   const lastSaved = useRef(null);
 
@@ -94,23 +106,147 @@ function Editor() {
     }
   }
 
+  function logout() {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    navigate("/login");
+  }
+
   return (
     <div className="ed">
+      <div
+        className={`ed-backdrop${sidebarOpen ? " open" : ""}`}
+        onClick={() => setSidebarOpen(false)}
+      />
+
+      <aside className={`ed-sidebar${sidebarOpen ? " open" : ""}`} aria-hidden={!sidebarOpen}>
+        <div className="ed-sidebar-header">
+          <div className="ed-sidebar-avatar">
+            {(user?.username?.[0] || "U").toUpperCase()}
+          </div>
+          <div className="ed-sidebar-user">
+            <strong>{user?.username || "Account"}</strong>
+            <span>{user?.email || ""}</span>
+          </div>
+          <button
+            type="button"
+            className="ed-sidebar-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 12L6 8l4-4" />
+            </svg>
+          </button>
+        </div>
+
+        <nav className="ed-sidebar-nav">
+          <button
+            type="button"
+            className="ed-sidebar-item"
+            onClick={() => navigate("/dashboard")}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <path d="M14 2v6h6" />
+              <path d="M16 13H8M16 17H8M10 9H8" />
+            </svg>
+            <span>My documents</span>
+          </button>
+
+          <button
+            type="button"
+            className={`ed-sidebar-item${showProfile ? " selected" : ""}`}
+            onClick={() => setShowProfile((prev) => !prev)}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M20 21a8 8 0 1 0-16 0" />
+            </svg>
+            <span>Profile</span>
+          </button>
+
+          {showProfile && (
+            <div className="ed-profile-card">
+              <div>
+                <small>Username</small>
+                <p>{user?.username || "N/A"}</p>
+              </div>
+              <div>
+                <small>Email</small>
+                <p>{user?.email || "N/A"}</p>
+              </div>
+            </div>
+          )}
+        </nav>
+
+        <div className="ed-sidebar-footer">
+          <button type="button" className="ed-sidebar-item ed-sidebar-logout" onClick={logout}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <path d="M16 17l5-5-5-5" />
+              <path d="M21 12H9" />
+            </svg>
+            <span>Log out</span>
+          </button>
+        </div>
+      </aside>
+
       <nav className="ed-navbar">
         <div className="ed-navbar-inner">
           <div className="ed-left">
-            <Link to="/dashboard" className="ed-pill">Back</Link>
+            <button
+              type="button"
+              className="ed-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="3" y="4.5" width="18" height="3.2" rx="1.6" />
+                <rect x="3" y="10.4" width="18" height="3.2" rx="1.6" />
+                <rect x="3" y="16.3" width="18" height="3.2" rx="1.6" />
+              </svg>
+            </button>
             <Link to="/dashboard" className="ed-logo">SyncPad</Link>
-            <input
-              type="text"
-              className="ed-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Untitled"
-              maxLength={120}
-              aria-label="Document title"
+          </div>
+
+          <div className="ed-center">
+            {editingTitle ? (
+              <input
+                type="text"
+                className="ed-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                onBlur={() => setEditingTitle(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === "Escape") setEditingTitle(false);
+                }}
+                placeholder="Untitled"
+                maxLength={120}
+                aria-label="Document title"
+                autoFocus
+                disabled={loading || !!error}
+              />
+            ) : (
+              <span
+                className="ed-title-text"
+                onClick={() => !loading && !error && setEditingTitle(true)}
+              >
+                {title || "Untitled"}
+              </span>
+            )}
+            <button
+              type="button"
+              className="ed-title-btn"
+              onClick={() => setEditingTitle((prev) => !prev)}
               disabled={loading || !!error}
-            />
+              aria-label="Rename document"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
           </div>
 
           <div className="ed-right">
