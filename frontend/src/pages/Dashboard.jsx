@@ -17,10 +17,13 @@ function getUser() {
 }
 
 function formatDate(value) {
-  return new Date(value).toLocaleDateString(undefined, {
+  if (!value) return "";
+  return new Date(value).toLocaleString(undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
 }
 
@@ -136,11 +139,13 @@ function Dashboard() {
       });
 
       setDocuments((prev) =>
-        prev.map((doc) =>
-          doc._id === id
-            ? { ...doc, title: updated.title || trimmed, updatedAt: updated.updatedAt || doc.updatedAt }
-            : doc
-        )
+        prev
+          .map((doc) =>
+            doc._id === id
+              ? { ...doc, title: updated.title || trimmed, updatedAt: updated.updatedAt || doc.updatedAt }
+              : doc
+          )
+          .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
       );
     } catch (err) {
       if (handleUnauthorized(err)) return;
@@ -242,7 +247,7 @@ function Dashboard() {
                 </div>
 
                 <div className="dash-card-footer">
-                  <span>Edited {formatDate(doc.updatedAt)}</span>
+                  <span>Updated {formatDate(doc.updatedAt)}</span>
                   <div className="dash-card-actions" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"

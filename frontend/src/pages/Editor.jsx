@@ -16,6 +16,16 @@ function getUser() {
   }
 }
 
+function formatDate(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function Editor() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -23,6 +33,7 @@ function Editor() {
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [updatedAt, setUpdatedAt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -44,6 +55,7 @@ function Editor() {
         const doc = data.document || data;
         setTitle(doc.title || "");
         setContent(doc.content || "");
+        setUpdatedAt(doc.updatedAt || null);
         lastSaved.current = { title: doc.title || "", content: doc.content || "" };
       } catch (err) {
         if (!active) return;
@@ -82,12 +94,13 @@ function Editor() {
 
     const timer = setTimeout(async () => {
       try {
-        await api(`/documents/${id}`, {
+        const updated = await api(`/documents/${id}`, {
           method: "PUT",
           headers: authHeaders(),
           body: JSON.stringify({ title, content }),
         });
         lastSaved.current = { title, content };
+        if (updated?.updatedAt) setUpdatedAt(updated.updatedAt);
       } catch {
         // Retries on the next change
       }
@@ -250,7 +263,9 @@ function Editor() {
           </div>
 
           <div className="ed-right">
-            {/* Presence, connection and save status go here later */}
+            {updatedAt && (
+              <span className="ed-updated">Updated {formatDate(updatedAt)}</span>
+            )}
             <button type="button" className="ed-pill" onClick={share}>
               {copied ? "Link copied" : "Share"}
             </button>

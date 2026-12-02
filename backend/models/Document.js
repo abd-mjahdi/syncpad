@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const documentSchema = new mongoose.Schema(
@@ -16,6 +17,16 @@ const documentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+    },
+    sharing: {
+      enabled: {
+        type: Boolean,
+        default: false,
+      },
+      tokenHash: {
+        type: String,
+        default: null,
+      },
     },
   },
   { timestamps: true }

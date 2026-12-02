@@ -1,4 +1,5 @@
 import Document from "../models/Document.js";
+import { generateSharingToken, hashSharingToken } from "../utils/sharingToken.js";
 
 export const createDocument = async (userId, title) => {
   const document = await Document.create({
@@ -17,46 +18,73 @@ export const getUserDocuments = async (userId) => {
   return documents;
 };
 
-export const getDocumentById = async (documentId, userId) => {
-  const document = await Document.findOne({
-    _id: documentId,
-    owner: userId,
-  });
-
-  if (!document) {
-    throw { status: 404, message: "Document not found" };
+export const updateDocument = async (document, permission, updateData = {}) => {
+  if (permission !== "owner" && permission !== "editor") {
+    throw { status: 403, message: "You do not have permission to update this document" };
   }
+
+  const { title, content } = updateData || {};
+
+  if (title !== undefined) {
+    document.title = String(title).trim() || "Untitled document";
+  }
+  if (content !== undefined) {
+    document.content = String(content);
+  }
+
+  await document.save();
 
   return document;
 };
 
-export const updateDocument = async (documentId, userId, updateData) => {
-  const allowedUpdates = {};
-  if (updateData.title !== undefined) allowedUpdates.title = updateData.title.trim() || "Untitled document";
-  if (updateData.content !== undefined) allowedUpdates.content = updateData.content;
-
-  const document = await Document.findOneAndUpdate(
-    { _id: documentId, owner: userId },
-    { $set: allowedUpdates },
-    { new: true, runValidators: true }
-  );
-
-  if (!document) {
-    throw { status: 404, message: "Document not found" };
+export const deleteDocument = async (document, permission) => {
+  if (permission !== "owner") {
+    throw { status: 403, message: "Only the document owner can delete this document" };
   }
+
+  await document.deleteOne();
 
   return document;
 };
 
-export const deleteDocument = async (documentId, userId) => {
-  const document = await Document.findOneAndDelete({
-    _id: documentId,
-    owner: userId,
-  });
-
-  if (!document) {
-    throw { status: 404, message: "Document not found" };
+export const enableDocumentSharing = async (document, permission) => {
+  if (permission !== "owner") {
+    throw { status: 403, message: "Only the document owner can manage sharing settings" };
   }
 
-  return document;
+  const rawToken = generateSharingToken();
+  const tokenHash = hashSharingToken(rawToken);
+
+  document.sharing = {
+    enabled: true,
+    tokenHash,
+  };
+
+  await document.save();
+
+  const baseUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+
+  return {
+    enabled: true,
+    sharingToken: rawToken,
+    shareLink: `${baseUrl}/documents/${document._id}?token=${rawToken}`,
+  };
+};
+
+export const revokeDocumentSharing = async (document, permission) => {
+  if (permission !== "owner") {
+    throw { status: 403, message: "Only the document owner can manage sharing settings" };
+  }
+
+  document.sharing = {
+    enabled: false,
+    tokenHash: null,
+  };
+
+  await document.save();
+
+  return {
+    enabled: false,
+    message: "Sharing revoked",
+  };
 };

@@ -1,27 +1,37 @@
+
 import mongoose from "mongoose";
 
-const userSchema = new mongoose.Schema(
+const documentSchema = new mongoose.Schema(
   {
-    username: {
+    title: {
       type: String,
       required: true,
+      default: "Untitled document",
       trim: true,
     },
-    email: {
+    content: {
       type: String,
-      required: true,
-      unique: true,
-      lowercase: true,
-      trim: true,
+      default: "",
     },
-    passwordHash: {
-      type: String,
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
       required: true,
+    },
+    sharing: {
+      enabled: {
+        type: Boolean,
+        default: false,
+      },
+      tokenHash: {
+        type: String,
+        default: null,
+      },
     },
   },
   { timestamps: true }
 );
 
-const User = mongoose.model("User", userSchema);
+const Document = mongoose.model("Document", documentSchema);
 
-export default User;
+export default Document;

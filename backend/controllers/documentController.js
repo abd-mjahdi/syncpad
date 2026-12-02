@@ -31,28 +31,18 @@ export const getUserDocuments = async (req, res) => {
   }
 };
 
-export const getDocumentById = async (req, res) => {
-  try {
-    const document = await documentService.getDocumentById(
-      req.params.id,
-      req.user.userId
-    );
-
-    return res.status(200).json(document);
-
-  } catch (error) {
-    return res.status(error.status || 500).json({
-      message: error.message || "Could not retrieve document",
-    });
-  }
+export const getDocumentById = (req, res) => {
+  return res.status(200).json(req.document);
 };
 
 export const updateDocument = async (req, res) => {
   try {
+    const { title, content } = req.body || {};
+
     const document = await documentService.updateDocument(
-      req.params.id,
-      req.user.userId,
-      req.body
+      req.document,
+      req.documentPermission,
+      { title, content }
     );
 
     return res.status(200).json(document);
@@ -66,8 +56,8 @@ export const updateDocument = async (req, res) => {
 export const deleteDocument = async (req, res) => {
   try {
     await documentService.deleteDocument(
-      req.params.id,
-      req.user.userId
+      req.document,
+      req.documentPermission
     );
 
     return res.status(200).json({
@@ -76,6 +66,36 @@ export const deleteDocument = async (req, res) => {
   } catch (error) {
     return res.status(error.status || 500).json({
       message: error.message || "Could not delete document",
+    });
+  }
+};
+
+export const enableSharing = async (req, res) => {
+  try {
+    const result = await documentService.enableDocumentSharing(
+      req.document,
+      req.documentPermission
+    );
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.message || "Could not enable document sharing",
+    });
+  }
+};
+
+export const revokeSharing = async (req, res) => {
+  try {
+    const result = await documentService.revokeDocumentSharing(
+      req.document,
+      req.documentPermission
+    );
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.message || "Could not revoke document sharing",
     });
   }
 };
