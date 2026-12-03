@@ -96,6 +96,128 @@
   white-space: nowrap;
 }
 
+.ed-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #737373;
+  white-space: nowrap;
+}
+
+.ed-presence {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ed-presence-user {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.ed-presence-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #166534;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.ed-presence-name {
+  font-size: 10px;
+  line-height: 1.1;
+  color: #525252;
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a3a3a3;
+}
+
+.ed-status.connected .ed-status-dot {
+  background: #16a34a;
+}
+
+.ed-share-wrap {
+  position: relative;
+}
+
+.ed-share-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 280px;
+  padding: 12px;
+  background: white;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 30;
+}
+
+.ed-share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ed-share-toggle,
+.ed-share-copy,
+.ed-share-new {
+  padding: 5px 10px;
+  background: #171717;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ed-share-toggle:disabled,
+.ed-share-new:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ed-share-link-row {
+  display: flex;
+  gap: 6px;
+}
+
+.ed-share-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: #525252;
+  background: #fafafa;
+}
+
 .ed-logo {
   font-size: 17px;
   font-weight: 600;

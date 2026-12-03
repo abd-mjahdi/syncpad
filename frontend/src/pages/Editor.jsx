@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { io } from "socket.io-client";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import socket from "../socket/socket";
 import api from "../services/api";
 import "../editor.css";
 
-function authHeaders() {
+function authHeaders(sharingToken) {
   const token = localStorage.getItem("token");
-  return { Authorization: `Bearer ${token}` };
+  const headers = { Authorization: `Bearer ${token}` };
+  if (sharingToken) headers["x-sharing-token"] = sharingToken;
+  return headers;
 }
 
 function getUser() {
@@ -29,12 +31,21 @@ function formatDate(value) {
 
 function Editor() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const sharingToken = searchParams.get("token");
   const navigate = useNavigate();
   const user = getUser();
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [updatedAt, setUpdatedAt] = useState(null);
+  const [permission, setPermission] = useState(null);
+  const [sharingEnabled, setSharingEnabled] = useState(false);
+  const [shareLink, setShareLink] = useState("");
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(socket.connected);
+  const [roomUsers, setRoomUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -42,77 +53,143 @@ function Editor() {
   const [showProfile, setShowProfile] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
 
-  const lastSaved = useRef(null);
-
   useEffect(() => {
-
     let active = true;
 
     async function load() {
       try {
-        const data = await api(`/documents/${id}`, { headers: authHeaders() });
+        const data = await api(`/documents/${id}`, { headers: authHeaders(sharingToken) });
         if (!active) return;
-        console.log(data);
         const doc = data.document || data;
         setTitle(doc.title || "");
         setContent(doc.content || "");
         setUpdatedAt(doc.updatedAt || null);
-        lastSaved.current = { title: doc.title || "", content: doc.content || "" };
+        setSharingEnabled(Boolean(doc.sharing?.enabled));
+        setPermission(doc.owner === user?.id ? "owner" : sharingToken ? "editor" : null);
       } catch (err) {
         if (!active) return;
         if (err.status === 401) {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
-          navigate("/login");
+          socket.disconnect();
+          navigate("/login", {
+            state: { from: `/documents/${id}${sharingToken ? `?token=${sharingToken}` : ""}` },
+          });
           return;
         }
         setError(
           err.status === 404
             ? "This document could not be found."
-            : "Could not load this document."
+            : err.status === 403
+              ? "You do not have access to this document."
+              : "Could not load this document."
         );
       } finally {
         if (active) setLoading(false);
       }
     }
 
+    function joinRoom() {
+      setSocketConnected(true);
+      socket.emit("join-document", { documentId: id, sharingToken });
+    }
+
+    function onDisconnect() {
+      setSocketConnected(false);
+      setRoomUsers([]);
+    }
+
+    function onDocumentJoined(payload) {
+      if (!active || payload.documentId !== id) return;
+      setPermission(payload.permission);
+      setSharingEnabled(Boolean(payload.sharingEnabled));
+      setTitle(payload.title || "");
+      setContent(payload.content || "");
+      if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
+    }
+
+    function onRoomUsers(users) {
+      if (!active) return;
+      setRoomUsers(Array.isArray(users) ? users : []);
+    }
+
+    function onJoinError(err) {
+      if (!active) return;
+      setError(err?.message || "Could not join document.");
+    }
+
+    function onConnectError() {
+      if (!active) return;
+      setSocketConnected(false);
+    }
+
+    socket.on("connect", joinRoom);
+    socket.on("disconnect", onDisconnect);
+    socket.on("document-joined", onDocumentJoined);
+    socket.on("room-users", onRoomUsers);
+    socket.on("document-join-error", onJoinError);
+    socket.on("connect_error", onConnectError);
+
+    if (socket.connected) {
+      joinRoom();
+    } else {
+      socket.connect();
+    }
+
     load();
     return () => {
       active = false;
+      socket.off("connect", joinRoom);
+      socket.off("disconnect", onDisconnect);
+      socket.off("document-joined", onDocumentJoined);
+      socket.off("room-users", onRoomUsers);
+      socket.off("document-join-error", onJoinError);
+      socket.off("connect_error", onConnectError);
+      socket.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, sharingToken]);
 
-  // Temporary autosave. Remove when Socket.IO handles saving.
-  useEffect(() => {
-    if (!lastSaved.current) return;
-    if (
-      lastSaved.current.title === title &&
-      lastSaved.current.content === content
-    ) {
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      try {
-        const updated = await api(`/documents/${id}`, {
-          method: "PUT",
-          headers: authHeaders(),
-          body: JSON.stringify({ title, content }),
-        });
-        lastSaved.current = { title, content };
-        if (updated?.updatedAt) setUpdatedAt(updated.updatedAt);
-      } catch {
-        // Retries on the next change
-      }
-    }, 800);
-
-    return () => clearTimeout(timer);
-  }, [title, content, id]);
-
-  async function share() {
+  async function enableSharing() {
+    if (shareLoading) return;
+    setShareLoading(true);
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const data = await api(`/documents/${id}/share`, {
+        method: "POST",
+        headers: authHeaders(sharingToken),
+      });
+      setSharingEnabled(true);
+      setShareLink(data.shareLink || "");
+      setCopied(false);
+    } catch (err) {
+      setError(err.message || "Could not enable sharing.");
+    } finally {
+      setShareLoading(false);
+    }
+  }
+
+  async function disableSharing() {
+    if (shareLoading) return;
+    setShareLoading(true);
+    try {
+      await api(`/documents/${id}/share`, {
+        method: "DELETE",
+        headers: authHeaders(sharingToken),
+      });
+      setSharingEnabled(false);
+      setShareLink("");
+      setCopied(false);
+    } catch (err) {
+      setError(err.message || "Could not disable sharing.");
+    } finally {
+      setShareLoading(false);
+    }
+  }
+
+  async function copyShareLink() {
+    if (!shareLink) return;
+    try {
+      await navigator.clipboard.writeText(shareLink);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -123,6 +200,7 @@ function Editor() {
   function logout() {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    socket.disconnect();
     navigate("/login");
   }
 
@@ -264,12 +342,84 @@ function Editor() {
           </div>
 
           <div className="ed-right">
+            {roomUsers.length > 0 && (
+              <div className="ed-presence" aria-label="Connected users">
+                {roomUsers.map((u) => (
+                  <div key={u.userId} className="ed-presence-user" title={u.username}>
+                    <div className="ed-presence-avatar">
+                      {(u.username?.[0] || "U").toUpperCase()}
+                    </div>
+                    <span className="ed-presence-name">{u.username}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <span className={`ed-status${socketConnected ? " connected" : ""}`}>
+              <i className="ed-status-dot" />
+              {socketConnected ? "Connected" : "Offline"}
+            </span>
             {updatedAt && (
               <span className="ed-updated">Updated {formatDate(updatedAt)}</span>
             )}
-            <button type="button" className="ed-pill" onClick={share}>
-              {copied ? "Link copied" : "Share"}
-            </button>
+            {permission === "owner" && (
+              <div className="ed-share-wrap">
+                <button
+                  type="button"
+                  className="ed-pill"
+                  onClick={() => setShareOpen((prev) => !prev)}
+                >
+                  Share
+                </button>
+                {shareOpen && (
+                  <div className="ed-share-popover">
+                    <div className="ed-share-row">
+                      <span>Sharing {sharingEnabled ? "on" : "off"}</span>
+                      <button
+                        type="button"
+                        className="ed-share-toggle"
+                        onClick={sharingEnabled ? disableSharing : enableSharing}
+                        disabled={shareLoading}
+                      >
+                        {shareLoading
+                          ? "..."
+                          : sharingEnabled
+                            ? "Turn off"
+                            : "Turn on"}
+                      </button>
+                    </div>
+                    {sharingEnabled && (
+                      shareLink ? (
+                        <div className="ed-share-link-row">
+                          <input
+                            type="text"
+                            className="ed-share-input"
+                            value={shareLink}
+                            readOnly
+                            aria-label="Share link"
+                          />
+                          <button
+                            type="button"
+                            className="ed-share-copy"
+                            onClick={copyShareLink}
+                          >
+                            {copied ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ed-share-new"
+                          onClick={enableSharing}
+                          disabled={shareLoading}
+                        >
+                          Generate new link
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </nav>

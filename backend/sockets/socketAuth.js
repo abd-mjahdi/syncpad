@@ -11,6 +11,7 @@ const socketAuth = (io) => {
 
       const decoded = verifyToken(token);
       socket.userId = decoded.userId;
+      socket.username = socket.handshake.auth?.username || "User";
 
       next();
     } catch (error) {
