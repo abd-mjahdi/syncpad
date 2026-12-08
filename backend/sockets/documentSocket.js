@@ -1,4 +1,5 @@
 import { authorizeDocumentAccess } from "../middleware/documentAuthz.js";
+import { updateDocument } from "../services/documentService.js";
 
 function getRoomUsers(io, roomId) {
   const socketIds = io.sockets.adapter.rooms.get(roomId);
@@ -36,6 +37,7 @@ const registerDocumentHandlers = (io, socket) => {
       }
 
       socket.currentDocumentId = roomId;
+      socket.currentSharingToken = sharingToken;
       socket.join(roomId);
 
       socket.emit("document-joined", {
@@ -51,6 +53,42 @@ const registerDocumentHandlers = (io, socket) => {
     } catch (error) {
       socket.emit("document-join-error", {
         message: error.message || "Could not join document",
+      });
+    }
+  });
+
+  socket.on("update-document", async ({ documentId, title, content } = {}) => {
+    try {
+      const roomId = socket.currentDocumentId;
+      if (!roomId || (documentId && documentId !== roomId)) {
+        return;
+      }
+
+      const { document, permission } = await authorizeDocumentAccess({
+        documentId: roomId,
+        userId: socket.userId,
+        sharingToken: socket.currentSharingToken,
+      });
+
+      const updated = await updateDocument(document, permission, {
+        title,
+        content,
+      });
+
+      socket.to(roomId).emit("document-updated", {
+        documentId: roomId,
+        title: updated.title,
+        content: updated.content,
+        updatedAt: updated.updatedAt,
+      });
+
+      socket.emit("document-saved", {
+        documentId: roomId,
+        updatedAt: updated.updatedAt,
+      });
+    } catch (error) {
+      socket.emit("document-update-error", {
+        message: error.message || "Could not update document",
       });
     }
   });

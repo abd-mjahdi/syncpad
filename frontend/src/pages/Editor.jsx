@@ -113,6 +113,23 @@ function Editor() {
       setRoomUsers(Array.isArray(users) ? users : []);
     }
 
+    function onDocumentUpdated(payload) {
+      if (!active || payload.documentId !== id) return;
+      if (payload.title !== undefined) setTitle(payload.title);
+      if (payload.content !== undefined) setContent(payload.content);
+      if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
+    }
+
+    function onDocumentSaved(payload) {
+      if (!active || payload.documentId !== id) return;
+      if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
+    }
+
+    function onUpdateError(err) {
+      if (!active) return;
+      setError(err?.message || "Could not update document.");
+    }
+
     function onJoinError(err) {
       if (!active) return;
       setError(err?.message || "Could not join document.");
@@ -127,6 +144,9 @@ function Editor() {
     socket.on("disconnect", onDisconnect);
     socket.on("document-joined", onDocumentJoined);
     socket.on("room-users", onRoomUsers);
+    socket.on("document-updated", onDocumentUpdated);
+    socket.on("document-saved", onDocumentSaved);
+    socket.on("document-update-error", onUpdateError);
     socket.on("document-join-error", onJoinError);
     socket.on("connect_error", onConnectError);
 
@@ -143,6 +163,9 @@ function Editor() {
       socket.off("disconnect", onDisconnect);
       socket.off("document-joined", onDocumentJoined);
       socket.off("room-users", onRoomUsers);
+      socket.off("document-updated", onDocumentUpdated);
+      socket.off("document-saved", onDocumentSaved);
+      socket.off("document-update-error", onUpdateError);
       socket.off("document-join-error", onJoinError);
       socket.off("connect_error", onConnectError);
       socket.disconnect();
@@ -195,6 +218,18 @@ function Editor() {
     } catch {
       setError("Could not copy the link.");
     }
+  }
+
+  function handleTitleChange(e) {
+    const nextTitle = e.target.value;
+    setTitle(nextTitle);
+    socket.emit("update-document", { documentId: id, title: nextTitle });
+  }
+
+  function handleContentChange(e) {
+    const nextContent = e.target.value;
+    setContent(nextContent);
+    socket.emit("update-document", { documentId: id, content: nextContent });
   }
 
   function logout() {
@@ -308,7 +343,7 @@ function Editor() {
                 type="text"
                 className="ed-title"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={handleTitleChange}
                 onBlur={() => setEditingTitle(false)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === "Escape") setEditingTitle(false);
@@ -435,7 +470,7 @@ function Editor() {
             <textarea
               className="ed-textarea"
               value={content}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={handleContentChange}
               placeholder={loading ? "Loading" : "Start writing"}
               disabled={loading}
               spellCheck
