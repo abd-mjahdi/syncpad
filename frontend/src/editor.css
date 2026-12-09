@@ -402,6 +402,36 @@
   cursor: default;
 }
 
+.toolbar-sep {
+  width: 1px;
+  height: 20px;
+  background: #e5e5e5;
+  align-self: center;
+  margin: 0 2px;
+}
+
+.toolbar-select {
+  height: 32px;
+  padding: 0 6px;
+  background: white;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+  color: #171717;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.toolbar-color {
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  background: white;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
 .ed-content {
   flex: 1;
   min-height: 0;

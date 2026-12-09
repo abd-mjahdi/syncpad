@@ -1,7 +1,32 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useEditor, EditorContent } from "@tiptap/react";
+import { Mark } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+
+const TextStyleMark = Mark.create({
+  name: "textStyle",
+  parseHTML() {
+    return [{ tag: "span" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", HTMLAttributes, 0];
+  },
+  addAttributes() {
+    return {
+      color: {
+        default: null,
+        parseHTML: (el) => el.style.color || null,
+        renderHTML: (attrs) => (attrs.color ? { style: `color: ${attrs.color}` } : {}),
+      },
+      fontSize: {
+        default: null,
+        parseHTML: (el) => el.style.fontSize || null,
+        renderHTML: (attrs) => (attrs.fontSize ? { style: `font-size: ${attrs.fontSize}` } : {}),
+      },
+    };
+  },
+});
 import socket from "../socket/socket";
 import api from "../services/api";
 import "../editor.css";
@@ -60,7 +85,7 @@ function Editor() {
   const pendingContentRef = useRef(null);
 
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: [StarterKit, TextStyleMark],
     content: "",
     editable: false,
     onTransaction: () => {
@@ -70,6 +95,16 @@ function Editor() {
       socket.emit("update-document", { documentId: docIdRef.current, content: ed.getHTML() });
     },
   });
+
+  function setTextStyle(attrs) {
+    if (!editor) return;
+    const next = { ...editor.getAttributes("textStyle"), ...attrs };
+    if (!next.color && !next.fontSize) {
+      editor.chain().focus().unsetMark("textStyle").run();
+    } else {
+      editor.chain().focus().setMark("textStyle", next).run();
+    }
+  }
 
   function applyEditorContent(nextContent) {
     const html = nextContent || "";
@@ -416,7 +451,7 @@ function Editor() {
           </div>
 
           <div className="ed-right">
-            {roomUsers.length > 0 && (
+            {sharingEnabled && roomUsers.length > 1 && (
               <div className="ed-presence" aria-label="Connected users">
                 {roomUsers.map((u) => (
                   <div key={u.userId} className="ed-presence-user" title={u.username}>
@@ -509,6 +544,63 @@ function Editor() {
             <div className="toolbar">
               <button
                 type="button"
+                onClick={() => editor?.chain().focus().undo().run()}
+                disabled={!editor || loading || !editor.can().undo()}
+                aria-label="Undo"
+                title="Undo"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 7v6h6" />
+                  <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => editor?.chain().focus().redo().run()}
+                disabled={!editor || loading || !editor.can().redo()}
+                aria-label="Redo"
+                title="Redo"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 7v6h-6" />
+                  <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7" />
+                </svg>
+              </button>
+
+              <span className="toolbar-sep" />
+
+              <select
+                className="toolbar-select"
+                value={editor?.getAttributes("textStyle").fontSize || "16px"}
+                onChange={(e) => setTextStyle({ fontSize: e.target.value })}
+                disabled={!editor || loading}
+                aria-label="Font size"
+                title="Font size"
+              >
+                <option value="12px">12</option>
+                <option value="14px">14</option>
+                <option value="16px">16</option>
+                <option value="18px">18</option>
+                <option value="20px">20</option>
+                <option value="24px">24</option>
+                <option value="32px">32</option>
+              </select>
+
+              <input
+                type="color"
+                className="toolbar-color"
+                value={editor?.getAttributes("textStyle").color || "#171717"}
+                onChange={(e) => setTextStyle({ color: e.target.value })}
+                disabled={!editor || loading}
+                aria-label="Text color"
+                title="Text color"
+              />
+
+              <span className="toolbar-sep" />
+
+              <button
+                type="button"
                 className={editor?.isActive("bold") ? "active" : ""}
                 onClick={() => editor?.chain().focus().toggleBold().run()}
                 disabled={!editor || loading}
@@ -533,6 +625,20 @@ function Editor() {
                   <line x1="19" y1="4" x2="10" y2="4" />
                   <line x1="14" y1="20" x2="5" y2="20" />
                   <line x1="15" y1="4" x2="9" y2="20" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className={editor?.isActive("underline") ? "active" : ""}
+                onClick={() => editor?.chain().focus().toggleUnderline().run()}
+                disabled={!editor || loading}
+                aria-label="Underline"
+                title="Underline"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 4v6a6 6 0 0 0 12 0V4" />
+                  <line x1="4" y1="20" x2="20" y2="20" />
                 </svg>
               </button>
 
