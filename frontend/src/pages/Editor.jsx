@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEditor, EditorContent } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
 import socket from "../socket/socket";
 import api from "../services/api";
 import "../editor.css";
@@ -37,7 +39,6 @@ function Editor() {
   const user = getUser();
 
   const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
   const [updatedAt, setUpdatedAt] = useState(null);
   const [permission, setPermission] = useState(null);
   const [sharingEnabled, setSharingEnabled] = useState(false);
@@ -52,8 +53,50 @@ function Editor() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
+  const [, setToolbarTick] = useState(0);
+
+  const docIdRef = useRef(id);
+  const editorRef = useRef(null);
+  const pendingContentRef = useRef(null);
+
+  const editor = useEditor({
+    extensions: [StarterKit],
+    content: "",
+    editable: false,
+    onTransaction: () => {
+      setToolbarTick((t) => t + 1);
+    },
+    onUpdate: ({ editor: ed }) => {
+      socket.emit("update-document", { documentId: docIdRef.current, content: ed.getHTML() });
+    },
+  });
+
+  function applyEditorContent(nextContent) {
+    const html = nextContent || "";
+    if (editorRef.current) {
+      editorRef.current.commands.setContent(html, { emitUpdate: false });
+      pendingContentRef.current = null;
+    } else {
+      pendingContentRef.current = html;
+    }
+  }
 
   useEffect(() => {
+    editorRef.current = editor;
+    if (editor && pendingContentRef.current !== null) {
+      editor.commands.setContent(pendingContentRef.current, { emitUpdate: false });
+      pendingContentRef.current = null;
+    }
+  }, [editor]);
+
+  useEffect(() => {
+    if (editor) {
+      editor.setEditable(!loading && !error);
+    }
+  }, [editor, loading, error]);
+
+  useEffect(() => {
+    docIdRef.current = id;
     let active = true;
 
     async function load() {
@@ -62,7 +105,7 @@ function Editor() {
         if (!active) return;
         const doc = data.document || data;
         setTitle(doc.title || "");
-        setContent(doc.content || "");
+        applyEditorContent(doc.content);
         setUpdatedAt(doc.updatedAt || null);
         setSharingEnabled(Boolean(doc.sharing?.enabled));
         setPermission(doc.owner === user?.id ? "owner" : sharingToken ? "editor" : null);
@@ -104,7 +147,7 @@ function Editor() {
       setPermission(payload.permission);
       setSharingEnabled(Boolean(payload.sharingEnabled));
       setTitle(payload.title || "");
-      setContent(payload.content || "");
+      applyEditorContent(payload.content);
       if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
     }
 
@@ -116,7 +159,9 @@ function Editor() {
     function onDocumentUpdated(payload) {
       if (!active || payload.documentId !== id) return;
       if (payload.title !== undefined) setTitle(payload.title);
-      if (payload.content !== undefined) setContent(payload.content);
+      if (payload.content !== undefined && editorRef.current?.getHTML() !== payload.content) {
+        applyEditorContent(payload.content);
+      }
       if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
     }
 
@@ -224,12 +269,6 @@ function Editor() {
     const nextTitle = e.target.value;
     setTitle(nextTitle);
     socket.emit("update-document", { documentId: id, title: nextTitle });
-  }
-
-  function handleContentChange(e) {
-    const nextContent = e.target.value;
-    setContent(nextContent);
-    socket.emit("update-document", { documentId: id, content: nextContent });
   }
 
   function logout() {
@@ -466,16 +505,107 @@ function Editor() {
             <Link to="/dashboard" className="ed-pill">Back to dashboard</Link>
           </div>
         ) : (
-          <div className="ed-page">
-            <textarea
-              className="ed-textarea"
-              value={content}
-              onChange={handleContentChange}
-              placeholder={loading ? "Loading" : "Start writing"}
-              disabled={loading}
-              spellCheck
-              aria-label="Document content"
-            />
+          <div className="editor-container">
+            <div className="toolbar">
+              <button
+                type="button"
+                className={editor?.isActive("bold") ? "active" : ""}
+                onClick={() => editor?.chain().focus().toggleBold().run()}
+                disabled={!editor || loading}
+                aria-label="Bold"
+                title="Bold"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z" />
+                  <path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className={editor?.isActive("italic") ? "active" : ""}
+                onClick={() => editor?.chain().focus().toggleItalic().run()}
+                disabled={!editor || loading}
+                aria-label="Italic"
+                title="Italic"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="19" y1="4" x2="10" y2="4" />
+                  <line x1="14" y1="20" x2="5" y2="20" />
+                  <line x1="15" y1="4" x2="9" y2="20" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className={editor?.isActive("heading", { level: 1 }) ? "active" : ""}
+                onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
+                disabled={!editor || loading}
+                aria-label="Heading 1"
+                title="Heading 1"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 12h8" />
+                  <path d="M4 18V6" />
+                  <path d="M12 18V6" />
+                  <path d="M17 10l2-2v10" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className={editor?.isActive("heading", { level: 2 }) ? "active" : ""}
+                onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+                disabled={!editor || loading}
+                aria-label="Heading 2"
+                title="Heading 2"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 12h8" />
+                  <path d="M4 18V6" />
+                  <path d="M12 18V6" />
+                  <path d="M21 18h-4c0-4 4-3 4-6 0-1.5-2-2.5-4-1" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className={editor?.isActive("bulletList") ? "active" : ""}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
+                disabled={!editor || loading}
+                aria-label="Bullet list"
+                title="Bullet list"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="8" y1="6" x2="21" y2="6" />
+                  <line x1="8" y1="12" x2="21" y2="12" />
+                  <line x1="8" y1="18" x2="21" y2="18" />
+                  <circle cx="4" cy="6" r="1" fill="currentColor" />
+                  <circle cx="4" cy="12" r="1" fill="currentColor" />
+                  <circle cx="4" cy="18" r="1" fill="currentColor" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className={editor?.isActive("orderedList") ? "active" : ""}
+                onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+                disabled={!editor || loading}
+                aria-label="Numbered list"
+                title="Numbered list"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="10" y1="6" x2="21" y2="6" />
+                  <line x1="10" y1="12" x2="21" y2="12" />
+                  <line x1="10" y1="18" x2="21" y2="18" />
+                  <path d="M4 6h1v4" />
+                  <path d="M4 10h2" />
+                  <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
+                </svg>
+              </button>
+            </div>
+
+            <EditorContent editor={editor} className="ed-content" />
           </div>
         )}
       </main>
