@@ -56,6 +56,22 @@ function formatDate(value) {
   });
 }
 
+const EMPTY_TIPTAP_DOC = {
+  type: "doc",
+  content: [{ type: "paragraph" }],
+};
+
+function normalizeEditorContent(content) {
+  if (content == null || content === "") {
+    return EMPTY_TIPTAP_DOC;
+  }
+  return content;
+}
+
+function contentEquals(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 function Editor() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -86,13 +102,16 @@ function Editor() {
 
   const editor = useEditor({
     extensions: [StarterKit, TextStyleMark],
-    content: "",
+    content: EMPTY_TIPTAP_DOC,
     editable: false,
     onTransaction: () => {
       setToolbarTick((t) => t + 1);
     },
     onUpdate: ({ editor: ed }) => {
-      socket.emit("update-document", { documentId: docIdRef.current, content: ed.getHTML() });
+      socket.emit("update-document", {
+        documentId: docIdRef.current,
+        content: ed.getJSON(),
+      });
     },
   });
 
@@ -107,12 +126,12 @@ function Editor() {
   }
 
   function applyEditorContent(nextContent) {
-    const html = nextContent || "";
+    const content = normalizeEditorContent(nextContent);
     if (editorRef.current) {
-      editorRef.current.commands.setContent(html, { emitUpdate: false });
+      editorRef.current.commands.setContent(content, { emitUpdate: false });
       pendingContentRef.current = null;
     } else {
-      pendingContentRef.current = html;
+      pendingContentRef.current = content;
     }
   }
 
@@ -194,7 +213,10 @@ function Editor() {
     function onDocumentUpdated(payload) {
       if (!active || payload.documentId !== id) return;
       if (payload.title !== undefined) setTitle(payload.title);
-      if (payload.content !== undefined && editorRef.current?.getHTML() !== payload.content) {
+      if (
+        payload.content !== undefined &&
+        !contentEquals(editorRef.current?.getJSON(), payload.content)
+      ) {
         applyEditorContent(payload.content);
       }
       if (payload.updatedAt) setUpdatedAt(payload.updatedAt);

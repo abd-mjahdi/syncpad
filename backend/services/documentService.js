@@ -1,10 +1,14 @@
 import Document from "../models/Document.js";
 import { generateSharingToken, hashSharingToken } from "../utils/sharingToken.js";
+import {
+  EMPTY_TIPTAP_DOC,
+  normalizeTiptapContent,
+} from "../utils/tiptapContent.js";
 
 export const createDocument = async (userId, title) => {
   const document = await Document.create({
     title: title || undefined,
-    content: "",
+    content: structuredClone(EMPTY_TIPTAP_DOC),
     owner: userId,
   });
 
@@ -29,7 +33,8 @@ export const updateDocument = async (document, permission, updateData = {}) => {
     document.title = String(title).trim() || "Untitled document";
   }
   if (content !== undefined) {
-    document.content = String(content);
+    document.content = normalizeTiptapContent(content);
+    document.markModified("content");
   }
 
   await document.save();

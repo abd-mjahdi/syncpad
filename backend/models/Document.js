@@ -10,8 +10,11 @@ const documentSchema = new mongoose.Schema(
       trim: true,
     },
     content: {
-      type: String,
-      default: "",
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({
+        type: "doc",
+        content: [{ type: "paragraph" }],
+      }),
     },
     owner: {
       type: mongoose.Schema.Types.ObjectId,
