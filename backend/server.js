@@ -18,9 +18,10 @@ const server = http.createServer(app);
 
 app.use(cors({
   origin: "*",
+  exposedHeaders: ["Content-Disposition"],
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: "5mb" }));
 
 app.use("/api/documents", documentRoutes);
 app.use("/api/auth", authRoutes);

@@ -7,6 +7,7 @@ import {
   deleteDocument,
   enableSharing,
   revokeSharing,
+  exportDocument,
 } from "../controllers/documentController.js";
 import authenticate from "../middleware/authMiddleware.js";
 import authorizeDocument from "../middleware/documentAuthz.js";
@@ -26,6 +27,7 @@ router.delete("/:id", authenticate, authorizeDocument, deleteDocument);
 
 router.post("/:id/share", authenticate, authorizeDocument, enableSharing);
 router.delete("/:id/share", authenticate, authorizeDocument, revokeSharing);
+router.post("/:id/export", authenticate, authorizeDocument, exportDocument);
 
 
 export default router;

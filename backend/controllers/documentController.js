@@ -1,4 +1,5 @@
 import * as documentService from "../services/documentService.js";
+import * as documentExportService from "../services/documentExportService.js";
 
 export const createDocument = async (req, res) => {
   try {
@@ -81,6 +82,29 @@ export const enableSharing = async (req, res) => {
   } catch (error) {
     return res.status(error.status || 500).json({
       message: error.message || "Could not enable document sharing",
+    });
+  }
+};
+
+export const exportDocument = async (req, res) => {
+  try {
+    const { format, title, content } = req.body || {};
+    const file = await documentExportService.exportDocumentFile({
+      document: req.document,
+      format,
+      snapshot: { title, content },
+    });
+
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${file.filename.replace(/"/g, "")}"`
+    );
+    res.setHeader("Content-Length", String(file.buffer.length));
+    return res.status(200).send(file.buffer);
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.message || "Could not export document",
     });
   }
 };

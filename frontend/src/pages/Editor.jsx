@@ -29,6 +29,7 @@ const TextStyleMark = Mark.create({
 });
 import socket from "../socket/socket";
 import api from "../services/api";
+import { downloadDocumentExport } from "../services/exportService";
 import "../editor.css";
 
 function authHeaders(sharingToken) {
@@ -94,11 +95,16 @@ function Editor() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [exportAsOpen, setExportAsOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState(null);
+  const [exportError, setExportError] = useState("");
   const [, setToolbarTick] = useState(0);
 
   const docIdRef = useRef(id);
   const editorRef = useRef(null);
   const pendingContentRef = useRef(null);
+  const fileMenuRef = useRef(null);
 
   const editor = useEditor({
     extensions: [StarterKit, TextStyleMark],
@@ -322,6 +328,46 @@ function Editor() {
     }
   }
 
+  useEffect(() => {
+    if (!fileMenuOpen) return;
+
+    function onPointerDown(event) {
+      if (!fileMenuRef.current?.contains(event.target)) {
+        setFileMenuOpen(false);
+        setExportAsOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [fileMenuOpen]);
+
+  async function handleExport(format) {
+    if (exportingFormat || loading || error) return;
+
+    const snapshot = {
+      title: title || "Untitled",
+      content: structuredClone(editorRef.current?.getJSON() ?? EMPTY_TIPTAP_DOC),
+    };
+
+    setExportError("");
+    setExportingFormat(format);
+    try {
+      await downloadDocumentExport({
+        documentId: id,
+        format,
+        sharingToken,
+        ...snapshot,
+      });
+      setFileMenuOpen(false);
+      setExportAsOpen(false);
+    } catch (err) {
+      setExportError(err.message || "Could not export this document.");
+    } finally {
+      setExportingFormat(null);
+    }
+  }
+
   function handleTitleChange(e) {
     const nextTitle = e.target.value;
     setTitle(nextTitle);
@@ -431,6 +477,71 @@ function Editor() {
               </svg>
             </button>
             <Link to="/dashboard" className="ed-logo">SyncPad</Link>
+            <div className="ed-file" ref={fileMenuRef}>
+              <button
+                type="button"
+                className={`ed-file-btn${fileMenuOpen ? " open" : ""}`}
+                onClick={() => {
+                  setShareOpen(false);
+                  setFileMenuOpen((prev) => {
+                    if (prev) {
+                      setExportAsOpen(false);
+                      setExportError("");
+                    }
+                    return !prev;
+                  });
+                }}
+                disabled={loading || !!error}
+                aria-haspopup="menu"
+                aria-expanded={fileMenuOpen}
+              >
+                File
+              </button>
+              {fileMenuOpen && (
+                <div className="ed-file-menu" role="menu">
+                  <div className={`ed-file-submenu-wrap${exportAsOpen ? " open" : ""}`}>
+                    <button
+                      type="button"
+                      className="ed-file-item"
+                      role="menuitem"
+                      aria-haspopup="menu"
+                      aria-expanded={exportAsOpen}
+                      onClick={() => setExportAsOpen((prev) => !prev)}
+                    >
+                      <span>Export as</span>
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M6 4l4 4-4 4" />
+                      </svg>
+                    </button>
+                    {exportAsOpen && (
+                      <div className="ed-file-submenu" role="menu">
+                        <button
+                          type="button"
+                          className="ed-file-item"
+                          role="menuitem"
+                          onClick={() => handleExport("pdf")}
+                          disabled={!!exportingFormat}
+                        >
+                          {exportingFormat === "pdf" ? "Exporting PDF…" : "PDF"}
+                        </button>
+                        <button
+                          type="button"
+                          className="ed-file-item"
+                          role="menuitem"
+                          onClick={() => handleExport("docx")}
+                          disabled={!!exportingFormat}
+                        >
+                          {exportingFormat === "docx" ? "Exporting Word…" : "Word (.docx)"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {exportError && (
+                    <p className="ed-file-error">{exportError}</p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="ed-center">
@@ -497,7 +608,11 @@ function Editor() {
                 <button
                   type="button"
                   className="ed-pill"
-                  onClick={() => setShareOpen((prev) => !prev)}
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    setExportAsOpen(false);
+                    setShareOpen((prev) => !prev);
+                  }}
                 >
                   Share
                 </button>
