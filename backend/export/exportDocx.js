@@ -114,21 +114,9 @@ export const exportDocxBuffer = async ({ title, content }) => {
     sections: [
       {
         properties: {},
-        children: [
-          new Paragraph({
-            heading: HeadingLevel.TITLE,
-            spacing: { after: 280 },
-            children: [
-              new TextRun({
-                text: title || "Untitled document",
-                bold: true,
-              }),
-            ],
-          }),
-          ...(blocks.length
-            ? blocks.map(blockToParagraph)
-            : [new Paragraph({ text: "" })]),
-        ],
+        children: blocks.length
+          ? blocks.map(blockToParagraph)
+          : [new Paragraph({ text: "" })],
       },
     ],
   });

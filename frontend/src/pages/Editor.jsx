@@ -47,16 +47,6 @@ function getUser() {
   }
 }
 
-function formatDate(value) {
-  if (!value) return "";
-  return new Date(value).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 const EMPTY_TIPTAP_DOC = {
   type: "doc",
   content: [{ type: "paragraph" }],
@@ -81,11 +71,9 @@ function Editor() {
   const user = getUser();
 
   const [title, setTitle] = useState("");
-  const [updatedAt, setUpdatedAt] = useState(null);
   const [permission, setPermission] = useState(null);
   const [sharingEnabled, setSharingEnabled] = useState(false);
   const [shareLink, setShareLink] = useState("");
-  const [shareOpen, setShareOpen] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
   const [socketConnected, setSocketConnected] = useState(socket.connected);
   const [roomUsers, setRoomUsers] = useState([]);
@@ -96,7 +84,7 @@ function Editor() {
   const [showProfile, setShowProfile] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
-  const [exportAsOpen, setExportAsOpen] = useState(false);
+  const [filePanel, setFilePanel] = useState(null);
   const [exportingFormat, setExportingFormat] = useState(null);
   const [exportError, setExportError] = useState("");
   const [, setToolbarTick] = useState(0);
@@ -166,7 +154,6 @@ function Editor() {
         const doc = data.document || data;
         setTitle(doc.title || "");
         applyEditorContent(doc.content);
-        setUpdatedAt(doc.updatedAt || null);
         setSharingEnabled(Boolean(doc.sharing?.enabled));
         setPermission(doc.owner === user?.id ? "owner" : sharingToken ? "editor" : null);
       } catch (err) {
@@ -208,7 +195,6 @@ function Editor() {
       setSharingEnabled(Boolean(payload.sharingEnabled));
       setTitle(payload.title || "");
       applyEditorContent(payload.content);
-      if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
     }
 
     function onRoomUsers(users) {
@@ -225,12 +211,6 @@ function Editor() {
       ) {
         applyEditorContent(payload.content);
       }
-      if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
-    }
-
-    function onDocumentSaved(payload) {
-      if (!active || payload.documentId !== id) return;
-      if (payload.updatedAt) setUpdatedAt(payload.updatedAt);
     }
 
     function onUpdateError(err) {
@@ -253,7 +233,6 @@ function Editor() {
     socket.on("document-joined", onDocumentJoined);
     socket.on("room-users", onRoomUsers);
     socket.on("document-updated", onDocumentUpdated);
-    socket.on("document-saved", onDocumentSaved);
     socket.on("document-update-error", onUpdateError);
     socket.on("document-join-error", onJoinError);
     socket.on("connect_error", onConnectError);
@@ -272,7 +251,6 @@ function Editor() {
       socket.off("document-joined", onDocumentJoined);
       socket.off("room-users", onRoomUsers);
       socket.off("document-updated", onDocumentUpdated);
-      socket.off("document-saved", onDocumentSaved);
       socket.off("document-update-error", onUpdateError);
       socket.off("document-join-error", onJoinError);
       socket.off("connect_error", onConnectError);
@@ -333,8 +311,7 @@ function Editor() {
 
     function onPointerDown(event) {
       if (!fileMenuRef.current?.contains(event.target)) {
-        setFileMenuOpen(false);
-        setExportAsOpen(false);
+        closeFileMenu();
       }
     }
 
@@ -359,13 +336,23 @@ function Editor() {
         sharingToken,
         ...snapshot,
       });
-      setFileMenuOpen(false);
-      setExportAsOpen(false);
+      closeFileMenu();
     } catch (err) {
       setExportError(err.message || "Could not export this document.");
     } finally {
       setExportingFormat(null);
     }
+  }
+
+  function closeFileMenu() {
+    setFileMenuOpen(false);
+    setFilePanel(null);
+    setExportError("");
+  }
+
+  function startRename() {
+    closeFileMenu();
+    setEditingTitle(true);
   }
 
   function handleTitleChange(e) {
@@ -461,7 +448,7 @@ function Editor() {
         </div>
       </aside>
 
-      <nav className="ed-navbar">
+      <header className="ed-header">
         <div className="ed-navbar-inner">
           <div className="ed-left">
             <button
@@ -477,71 +464,6 @@ function Editor() {
               </svg>
             </button>
             <Link to="/dashboard" className="ed-logo">SyncPad</Link>
-            <div className="ed-file" ref={fileMenuRef}>
-              <button
-                type="button"
-                className={`ed-file-btn${fileMenuOpen ? " open" : ""}`}
-                onClick={() => {
-                  setShareOpen(false);
-                  setFileMenuOpen((prev) => {
-                    if (prev) {
-                      setExportAsOpen(false);
-                      setExportError("");
-                    }
-                    return !prev;
-                  });
-                }}
-                disabled={loading || !!error}
-                aria-haspopup="menu"
-                aria-expanded={fileMenuOpen}
-              >
-                File
-              </button>
-              {fileMenuOpen && (
-                <div className="ed-file-menu" role="menu">
-                  <div className={`ed-file-submenu-wrap${exportAsOpen ? " open" : ""}`}>
-                    <button
-                      type="button"
-                      className="ed-file-item"
-                      role="menuitem"
-                      aria-haspopup="menu"
-                      aria-expanded={exportAsOpen}
-                      onClick={() => setExportAsOpen((prev) => !prev)}
-                    >
-                      <span>Export as</span>
-                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M6 4l4 4-4 4" />
-                      </svg>
-                    </button>
-                    {exportAsOpen && (
-                      <div className="ed-file-submenu" role="menu">
-                        <button
-                          type="button"
-                          className="ed-file-item"
-                          role="menuitem"
-                          onClick={() => handleExport("pdf")}
-                          disabled={!!exportingFormat}
-                        >
-                          {exportingFormat === "pdf" ? "Exporting PDF…" : "PDF"}
-                        </button>
-                        <button
-                          type="button"
-                          className="ed-file-item"
-                          role="menuitem"
-                          onClick={() => handleExport("docx")}
-                          disabled={!!exportingFormat}
-                        >
-                          {exportingFormat === "docx" ? "Exporting Word…" : "Word (.docx)"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  {exportError && (
-                    <p className="ed-file-error">{exportError}</p>
-                  )}
-                </div>
-              )}
-            </div>
           </div>
 
           <div className="ed-center">
@@ -569,18 +491,6 @@ function Editor() {
                 {title || "Untitled"}
               </span>
             )}
-            <button
-              type="button"
-              className="ed-title-btn"
-              onClick={() => setEditingTitle((prev) => !prev)}
-              disabled={loading || !!error}
-              aria-label="Rename document"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
           </div>
 
           <div className="ed-right">
@@ -596,79 +506,15 @@ function Editor() {
                 ))}
               </div>
             )}
-            <span className={`ed-status${socketConnected ? " connected" : ""}`}>
-              <i className="ed-status-dot" />
-              {socketConnected ? "Connected" : "Offline"}
-            </span>
-            {updatedAt && (
-              <span className="ed-updated">Updated {formatDate(updatedAt)}</span>
-            )}
-            {permission === "owner" && (
-              <div className="ed-share-wrap">
-                <button
-                  type="button"
-                  className="ed-pill"
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    setExportAsOpen(false);
-                    setShareOpen((prev) => !prev);
-                  }}
-                >
-                  Share
-                </button>
-                {shareOpen && (
-                  <div className="ed-share-popover">
-                    <div className="ed-share-row">
-                      <span>Sharing {sharingEnabled ? "on" : "off"}</span>
-                      <button
-                        type="button"
-                        className="ed-share-toggle"
-                        onClick={sharingEnabled ? disableSharing : enableSharing}
-                        disabled={shareLoading}
-                      >
-                        {shareLoading
-                          ? "..."
-                          : sharingEnabled
-                            ? "Turn off"
-                            : "Turn on"}
-                      </button>
-                    </div>
-                    {sharingEnabled && (
-                      shareLink ? (
-                        <div className="ed-share-link-row">
-                          <input
-                            type="text"
-                            className="ed-share-input"
-                            value={shareLink}
-                            readOnly
-                            aria-label="Share link"
-                          />
-                          <button
-                            type="button"
-                            className="ed-share-copy"
-                            onClick={copyShareLink}
-                          >
-                            {copied ? "Copied" : "Copy"}
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ed-share-new"
-                          onClick={enableSharing}
-                          disabled={shareLoading}
-                        >
-                          Generate new link
-                        </button>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
+            {!socketConnected && (
+              <span className="ed-status">
+                <i className="ed-status-dot" />
+                Offline
+              </span>
             )}
           </div>
         </div>
-      </nav>
+      </header>
 
       <main className="ed-main">
         {error ? (
@@ -679,6 +525,145 @@ function Editor() {
         ) : (
           <div className="editor-container">
             <div className="toolbar">
+              <div className="ed-file" ref={fileMenuRef}>
+                <button
+                  type="button"
+                  className={`ed-file-btn${fileMenuOpen ? " open" : ""}`}
+                  onClick={() => {
+                    if (fileMenuOpen) closeFileMenu();
+                    else setFileMenuOpen(true);
+                  }}
+                  disabled={loading || !!error}
+                  aria-haspopup="menu"
+                  aria-expanded={fileMenuOpen}
+                >
+                  File
+                </button>
+                {fileMenuOpen && (
+                  <div className="ed-file-menu" role="menu">
+                    <button
+                      type="button"
+                      className="ed-file-item"
+                      role="menuitem"
+                      onClick={startRename}
+                    >
+                      Rename
+                    </button>
+
+                    {permission === "owner" && (
+                      <div className={`ed-file-submenu-wrap${filePanel === "share" ? " open" : ""}`}>
+                        <button
+                          type="button"
+                          className="ed-file-item"
+                          role="menuitem"
+                          aria-haspopup="menu"
+                          aria-expanded={filePanel === "share"}
+                          onClick={() =>
+                            setFilePanel((prev) => (prev === "share" ? null : "share"))
+                          }
+                        >
+                          <span>Share</span>
+                          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M6 4l4 4-4 4" />
+                          </svg>
+                        </button>
+                        {filePanel === "share" && (
+                          <div className="ed-file-panel" role="menu">
+                            <div className="ed-share-row">
+                              <span>Sharing {sharingEnabled ? "on" : "off"}</span>
+                              <button
+                                type="button"
+                                className="ed-share-toggle"
+                                onClick={sharingEnabled ? disableSharing : enableSharing}
+                                disabled={shareLoading}
+                              >
+                                {shareLoading
+                                  ? "..."
+                                  : sharingEnabled
+                                    ? "Turn off"
+                                    : "Turn on"}
+                              </button>
+                            </div>
+                            {sharingEnabled && (
+                              shareLink ? (
+                                <div className="ed-share-link-row">
+                                  <input
+                                    type="text"
+                                    className="ed-share-input"
+                                    value={shareLink}
+                                    readOnly
+                                    aria-label="Share link"
+                                  />
+                                  <button
+                                    type="button"
+                                    className="ed-share-copy"
+                                    onClick={copyShareLink}
+                                  >
+                                    {copied ? "Copied" : "Copy"}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="ed-share-new"
+                                  onClick={enableSharing}
+                                  disabled={shareLoading}
+                                >
+                                  Generate new link
+                                </button>
+                              )
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className={`ed-file-submenu-wrap${filePanel === "export" ? " open" : ""}`}>
+                      <button
+                        type="button"
+                        className="ed-file-item"
+                        role="menuitem"
+                        aria-haspopup="menu"
+                        aria-expanded={filePanel === "export"}
+                        onClick={() =>
+                          setFilePanel((prev) => (prev === "export" ? null : "export"))
+                        }
+                      >
+                        <span>Export as</span>
+                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M6 4l4 4-4 4" />
+                        </svg>
+                      </button>
+                      {filePanel === "export" && (
+                        <div className="ed-file-submenu" role="menu">
+                          <button
+                            type="button"
+                            className="ed-file-item"
+                            role="menuitem"
+                            onClick={() => handleExport("pdf")}
+                            disabled={!!exportingFormat}
+                          >
+                            {exportingFormat === "pdf" ? "Exporting PDF…" : "PDF"}
+                          </button>
+                          <button
+                            type="button"
+                            className="ed-file-item"
+                            role="menuitem"
+                            onClick={() => handleExport("docx")}
+                            disabled={!!exportingFormat}
+                          >
+                            {exportingFormat === "docx" ? "Exporting Word…" : "Word (.docx)"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {exportError && (
+                      <p className="ed-file-error">{exportError}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => editor?.chain().focus().undo().run()}

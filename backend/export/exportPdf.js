@@ -83,15 +83,6 @@ export const exportPdfBuffer = ({ title, content }) =>
     const contentWidth =
       doc.page.width - doc.page.margins.left - doc.page.margins.right;
 
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(22)
-      .fillColor(DEFAULT_COLOR)
-      .text(title || "Untitled document", PAGE_MARGIN, PAGE_MARGIN, {
-        width: contentWidth,
-      });
-    doc.moveDown(0.8);
-
     const blocks = tiptapToBlocks(content);
 
     for (const block of blocks) {

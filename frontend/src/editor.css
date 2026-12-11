@@ -25,7 +25,7 @@
 
 /* Navbar */
 
-.ed-navbar {
+.ed-header {
   position: relative;
   z-index: 20;
 }
@@ -52,6 +52,7 @@
   color: #171717;
   cursor: pointer;
   transition: background 0.15s ease;
+  flex-shrink: 0;
 }
 
 .ed-menu-btn:hover {
@@ -85,12 +86,6 @@
   justify-content: flex-end;
   gap: 14px;
   flex-shrink: 0;
-}
-
-.ed-updated {
-  font-size: 12px;
-  color: #737373;
-  white-space: nowrap;
 }
 
 .ed-status {
@@ -150,26 +145,6 @@
   background: #16a34a;
 }
 
-.ed-share-wrap {
-  position: relative;
-}
-
-.ed-share-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 280px;
-  padding: 12px;
-  background: white;
-  border: 1px solid #e5e5e5;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  z-index: 30;
-}
-
 .ed-share-row {
   display: flex;
   align-items: center;
@@ -182,14 +157,27 @@
 .ed-share-copy,
 .ed-share-new {
   padding: 5px 10px;
-  background: #171717;
-  color: white;
-  border: none;
+  background: #fff;
+  color: #171717;
+  border: 1px solid #e5e5e5;
   border-radius: 6px;
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.ed-share-toggle:hover:not(:disabled),
+.ed-share-copy:hover:not(:disabled),
+.ed-share-new:hover:not(:disabled) {
+  background: #f5f5f5;
+}
+
+.ed-share-toggle:active:not(:disabled),
+.ed-share-copy:active:not(:disabled),
+.ed-share-new:active:not(:disabled) {
+  background: #ececec;
 }
 
 .ed-share-toggle:disabled,
@@ -233,8 +221,10 @@
   border-radius: 6px;
   color: #171717;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
@@ -255,9 +245,9 @@
 
 .ed-file-menu {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 4px);
   left: 0;
-  min-width: 180px;
+  min-width: 200px;
   padding: 6px;
   background: white;
   border: 1px solid #e5e5e5;
@@ -298,7 +288,8 @@
   position: relative;
 }
 
-.ed-file-submenu {
+.ed-file-submenu,
+.ed-file-panel {
   position: absolute;
   top: 0;
   left: calc(100% + 4px);
@@ -310,6 +301,14 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
 }
 
+.ed-file-panel {
+  width: 280px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .ed-file-error {
   margin: 6px 10px 4px;
   font-size: 12px;
@@ -318,13 +317,15 @@
 }
 
 @media (max-width: 700px) {
-  .ed-file-submenu {
+  .ed-file-submenu,
+  .ed-file-panel {
     position: static;
     left: auto;
+    width: auto;
     margin-top: 4px;
     box-shadow: none;
     border: none;
-    padding: 0 0 0 8px;
+    padding: 8px 0 4px 8px;
   }
 }
 
@@ -467,13 +468,23 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
   gap: 6px;
-  padding: 10px 16px;
+  padding: 10px 16px 10px 88px;
   border-bottom: 1px solid #e5e5e5;
   background: #fafafa;
+  overflow: visible;
 }
 
-.toolbar button {
+.toolbar > .ed-file {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 12;
+}
+
+.toolbar > button {
   width: 32px;
   height: 32px;
   display: inline-flex;
@@ -488,22 +499,22 @@
   transition: background 0.12s ease, color 0.12s ease;
 }
 
-.toolbar button:hover:not(:disabled) {
+.toolbar > button:hover:not(:disabled) {
   background: #f0f0f0;
   color: #171717;
 }
 
-.toolbar button:active:not(:disabled) {
+.toolbar > button:active:not(:disabled) {
   background: #e5e5e5;
 }
 
-.toolbar button.active {
+.toolbar > button.active {
   background: #d4d4d4;
   border-color: #a3a3a3;
   color: #171717;
 }
 
-.toolbar button:disabled {
+.toolbar > button:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -811,9 +822,17 @@
     gap: 12px;
   }
 
-  .ed-logo,
-  .ed-updated {
+  .ed-logo {
     display: none;
+  }
+
+  .toolbar {
+    padding: 10px 16px;
+  }
+
+  .toolbar > .ed-file {
+    position: static;
+    transform: none;
   }
 
   .ed-main {
