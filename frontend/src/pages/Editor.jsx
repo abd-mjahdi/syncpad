@@ -30,6 +30,7 @@ const TextStyleMark = Mark.create({
 import socket from "../socket/socket";
 import api from "../services/api";
 import { downloadDocumentExport } from "../services/exportService";
+import { importDocumentDocx } from "../services/importService";
 import "../editor.css";
 
 function authHeaders(sharingToken) {
@@ -87,12 +88,15 @@ function Editor() {
   const [filePanel, setFilePanel] = useState(null);
   const [exportingFormat, setExportingFormat] = useState(null);
   const [exportError, setExportError] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
   const [, setToolbarTick] = useState(0);
 
   const docIdRef = useRef(id);
   const editorRef = useRef(null);
   const pendingContentRef = useRef(null);
   const fileMenuRef = useRef(null);
+  const importInputRef = useRef(null);
 
   const editor = useEditor({
     extensions: [StarterKit, TextStyleMark],
@@ -319,8 +323,55 @@ function Editor() {
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [fileMenuOpen]);
 
+  async function handleImportFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || importing || loading || error) return;
+
+    const currentText = editorRef.current?.getText?.().trim() || "";
+    if (
+      currentText &&
+      !window.confirm("Import will replace the current document content. Continue?")
+    ) {
+      return;
+    }
+
+    setImportError("");
+    setExportError("");
+    setImporting(true);
+    try {
+      const imported = await importDocumentDocx({
+        documentId: id,
+        file,
+        sharingToken,
+      });
+      const nextContent = imported.content || EMPTY_TIPTAP_DOC;
+      applyEditorContent(nextContent);
+
+      const untitled =
+        !title ||
+        title === "Untitled" ||
+        title === "Untitled document";
+      const nextTitle =
+        untitled && imported.suggestedTitle ? imported.suggestedTitle : title;
+
+      if (nextTitle !== title) setTitle(nextTitle);
+
+      socket.emit("update-document", {
+        documentId: id,
+        content: nextContent,
+        ...(nextTitle !== title ? { title: nextTitle } : {}),
+      });
+      closeFileMenu();
+    } catch (err) {
+      setImportError(err.message || "Could not import this Word file.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function handleExport(format) {
-    if (exportingFormat || loading || error) return;
+    if (exportingFormat || importing || loading || error) return;
 
     const snapshot = {
       title: title || "Untitled",
@@ -348,6 +399,7 @@ function Editor() {
     setFileMenuOpen(false);
     setFilePanel(null);
     setExportError("");
+    setImportError("");
   }
 
   function startRename() {
@@ -618,6 +670,19 @@ function Editor() {
                       </div>
                     )}
 
+                    <button
+                      type="button"
+                      className="ed-file-item"
+                      role="menuitem"
+                      onClick={() => importInputRef.current?.click()}
+                      disabled={importing || !!exportingFormat}
+                    >
+                      {importing ? "Importing Word…" : "Import Word (.docx)"}
+                    </button>
+                    {importError && (
+                      <p className="ed-file-error">{importError}</p>
+                    )}
+
                     <div className={`ed-file-submenu-wrap${filePanel === "export" ? " open" : ""}`}>
                       <button
                         type="button"
@@ -833,6 +898,13 @@ function Editor() {
               </button>
             </div>
 
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              hidden
+              onChange={handleImportFile}
+            />
             <EditorContent editor={editor} className="ed-content" />
           </div>
         )}

@@ -1,5 +1,6 @@
 import * as documentService from "../services/documentService.js";
 import * as documentExportService from "../services/documentExportService.js";
+import * as documentImportService from "../services/documentImportService.js";
 
 export const createDocument = async (req, res) => {
   try {
@@ -82,6 +83,20 @@ export const enableSharing = async (req, res) => {
   } catch (error) {
     return res.status(error.status || 500).json({
       message: error.message || "Could not enable document sharing",
+    });
+  }
+};
+
+export const importDocument = async (req, res) => {
+  try {
+    const imported = await documentImportService.importDocumentFromFile({
+      file: req.file,
+    });
+
+    return res.status(200).json(imported);
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.message || "Could not import document",
     });
   }
 };

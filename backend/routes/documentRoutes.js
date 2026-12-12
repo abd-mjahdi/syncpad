@@ -8,9 +8,11 @@ import {
   enableSharing,
   revokeSharing,
   exportDocument,
+  importDocument,
 } from "../controllers/documentController.js";
 import authenticate from "../middleware/authMiddleware.js";
 import authorizeDocument from "../middleware/documentAuthz.js";
+import { uploadDocx } from "../middleware/uploadDocx.js";
 
 const router = express.Router();
 
@@ -28,6 +30,13 @@ router.delete("/:id", authenticate, authorizeDocument, deleteDocument);
 router.post("/:id/share", authenticate, authorizeDocument, enableSharing);
 router.delete("/:id/share", authenticate, authorizeDocument, revokeSharing);
 router.post("/:id/export", authenticate, authorizeDocument, exportDocument);
+router.post(
+  "/:id/import",
+  authenticate,
+  authorizeDocument,
+  uploadDocx,
+  importDocument
+);
 
 
 export default router;
