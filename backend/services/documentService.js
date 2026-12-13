@@ -1,9 +1,7 @@
 import Document from "../models/Document.js";
+import { replaceDocumentContent } from "../collab/session.js";
 import { generateSharingToken, hashSharingToken } from "../utils/sharingToken.js";
-import {
-  EMPTY_TIPTAP_DOC,
-  normalizeTiptapContent,
-} from "../utils/tiptapContent.js";
+import { EMPTY_TIPTAP_DOC } from "../utils/tiptapContent.js";
 
 export const createDocument = async (userId, title) => {
   const document = await Document.create({
@@ -22,6 +20,12 @@ export const getUserDocuments = async (userId) => {
   return documents;
 };
 
+export const saveDocumentTitle = async (documentId, title) => {
+  const next = String(title ?? "").trim().slice(0, 120) || "Untitled document";
+  await Document.updateOne({ _id: documentId }, { $set: { title: next } });
+  return next;
+};
+
 export const updateDocument = async (document, permission, updateData = {}) => {
   if (permission !== "owner" && permission !== "editor") {
     throw { status: 403, message: "You do not have permission to update this document" };
@@ -29,17 +33,14 @@ export const updateDocument = async (document, permission, updateData = {}) => {
 
   const { title, content } = updateData || {};
 
-  if (title !== undefined) {
-    document.title = String(title).trim() || "Untitled document";
-  }
   if (content !== undefined) {
-    document.content = normalizeTiptapContent(content);
-    document.markModified("content");
+    await replaceDocumentContent(document._id.toString(), content);
+  }
+  if (title !== undefined) {
+    await saveDocumentTitle(document._id, title);
   }
 
-  await document.save();
-
-  return document;
+  return Document.findById(document._id);
 };
 
 export const deleteDocument = async (document, permission) => {

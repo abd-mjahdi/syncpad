@@ -1,5 +1,12 @@
 import { authorizeDocumentAccess } from "../middleware/documentAuthz.js";
-import { updateDocument } from "../services/documentService.js";
+import { saveDocumentTitle } from "../services/documentService.js";
+import {
+  bindSocket,
+  canEdit,
+  handleYjsMessage,
+  replaceDocumentContent,
+  unbindSocket,
+} from "../collab/session.js";
 
 function getRoomUsers(io, roomId) {
   const socketIds = io.sockets.adapter.rooms.get(roomId);
@@ -33,18 +40,19 @@ const registerDocumentHandlers = (io, socket) => {
       if (socket.currentDocumentId && socket.currentDocumentId !== roomId) {
         const previousRoom = socket.currentDocumentId;
         socket.leave(previousRoom);
+        await unbindSocket(socket);
         io.to(previousRoom).emit("room-users", getRoomUsers(io, previousRoom));
       }
 
-      socket.currentDocumentId = roomId;
+      socket.documentPermission = permission;
       socket.currentSharingToken = sharingToken;
+      await bindSocket(socket, roomId);
       socket.join(roomId);
 
       socket.emit("document-joined", {
         documentId: roomId,
         permission,
         title: document.title,
-        content: document.content,
         updatedAt: document.updatedAt,
         sharingEnabled: Boolean(document.sharing?.enabled),
       });
@@ -57,39 +65,61 @@ const registerDocumentHandlers = (io, socket) => {
     }
   });
 
-  socket.on("update-document", async ({ documentId, title, content } = {}) => {
+  socket.on("yjs-message", (data) => {
+    handleYjsMessage(socket, data);
+  });
+
+  socket.on("update-title", async ({ documentId, title } = {}, ack) => {
+    const reply = (payload) => {
+      if (typeof ack === "function") ack(payload);
+    };
+
     try {
       const roomId = socket.currentDocumentId;
-      if (!roomId || (documentId && documentId !== roomId)) {
+      if (!roomId || (documentId && documentId !== roomId) || !canEdit(socket)) {
+        reply({ ok: false, message: "You do not have permission to update this document" });
         return;
       }
 
-      const { document, permission } = await authorizeDocumentAccess({
+      const savedTitle = await saveDocumentTitle(roomId, title);
+      socket.to(roomId).emit("title-updated", {
         documentId: roomId,
-        userId: socket.userId,
-        sharingToken: socket.currentSharingToken,
+        title: savedTitle,
       });
-
-      const updated = await updateDocument(document, permission, {
-        title,
-        content,
-      });
-
-      socket.to(roomId).emit("document-updated", {
-        documentId: roomId,
-        title: updated.title,
-        content: updated.content,
-        updatedAt: updated.updatedAt,
-      });
-
-      socket.emit("document-saved", {
-        documentId: roomId,
-        updatedAt: updated.updatedAt,
-      });
+      reply({ ok: true, title: savedTitle });
     } catch (error) {
-      socket.emit("document-update-error", {
-        message: error.message || "Could not update document",
-      });
+      const message = error.message || "Could not update document";
+      reply({ ok: false, message });
+      socket.emit("document-update-error", { message });
+    }
+  });
+
+  socket.on("replace-document", async ({ documentId, content, title } = {}, ack) => {
+    const reply = (payload) => {
+      if (typeof ack === "function") ack(payload);
+    };
+
+    try {
+      const roomId = socket.currentDocumentId;
+      if (!roomId || (documentId && documentId !== roomId) || !canEdit(socket)) {
+        reply({ ok: false, message: "You do not have permission to update this document" });
+        return;
+      }
+
+      await replaceDocumentContent(roomId, content);
+      let savedTitle;
+      if (title !== undefined) {
+        savedTitle = await saveDocumentTitle(roomId, title);
+        io.to(roomId).emit("title-updated", {
+          documentId: roomId,
+          title: savedTitle,
+        });
+      }
+      reply({ ok: true, title: savedTitle });
+    } catch (error) {
+      const message = error.message || "Could not update document";
+      reply({ ok: false, message });
+      socket.emit("document-update-error", { message });
     }
   });
 
@@ -98,6 +128,9 @@ const registerDocumentHandlers = (io, socket) => {
     if (roomId) {
       io.to(roomId).emit("room-users", getRoomUsers(io, roomId));
     }
+    unbindSocket(socket).catch((error) => {
+      console.error("Could not leave collaborative document", error);
+    });
   });
 };
 

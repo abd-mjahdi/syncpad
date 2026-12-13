@@ -31,6 +31,8 @@ const io = new Server(server, {
     origin: "*",
     methods: ["GET", "POST"],
   },
+  // A sync step can carry the whole Yjs document once, on join or reconnect.
+  maxHttpBufferSize: 1e7,
 });
 
 socketAuth(io);

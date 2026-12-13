@@ -16,6 +16,12 @@ const documentSchema = new mongoose.Schema(
         content: [{ type: "paragraph" }],
       }),
     },
+    // Compacted Yjs state. Editors sync incremental updates, and this is the
+    // merged document they reload after a refresh. Hidden from API responses.
+    yjsState: {
+      type: Buffer,
+      select: false,
+    },
     owner: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
