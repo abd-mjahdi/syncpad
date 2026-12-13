@@ -1,100 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useEditor, EditorContent } from "@tiptap/react";
-import { Mark } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import Collaboration from "@tiptap/extension-collaboration";
+import CollaborationCaret from "@tiptap/extension-collaboration-caret";
+import * as Y from "yjs";
 import socket from "../socket/socket";
 import api from "../services/api";
 import { downloadDocumentExport } from "../services/exportService";
 import { importDocumentDocx } from "../services/importService";
+import { HighlightMark, OverlineMark, TextStyleMark } from "../editor/marks";
+import { YJS_FRAGMENT, colorForUser } from "../collab/constants";
+import { createCollabConnection } from "../collab/provider";
 import "../editor.css";
-
-const TextStyleMark = Mark.create({
-  name: "textStyle",
-  parseHTML() {
-    return [
-      {
-        tag: "span",
-        getAttrs: (el) => {
-          const style = el.style;
-          if (!style.color && !style.fontSize && !style.fontFamily) return false;
-          return {};
-        },
-      },
-    ];
-  },
-  renderHTML({ HTMLAttributes }) {
-    return ["span", HTMLAttributes, 0];
-  },
-  addAttributes() {
-    return {
-      color: {
-        default: null,
-        parseHTML: (el) => el.style.color || null,
-        renderHTML: (attrs) => (attrs.color ? { style: `color: ${attrs.color}` } : {}),
-      },
-      fontSize: {
-        default: null,
-        parseHTML: (el) => el.style.fontSize || null,
-        renderHTML: (attrs) => (attrs.fontSize ? { style: `font-size: ${attrs.fontSize}` } : {}),
-      },
-      fontFamily: {
-        default: null,
-        parseHTML: (el) => el.style.fontFamily || null,
-        renderHTML: (attrs) =>
-          attrs.fontFamily ? { style: `font-family: ${attrs.fontFamily}` } : {},
-      },
-    };
-  },
-});
-
-const HighlightMark = Mark.create({
-  name: "highlight",
-  parseHTML() {
-    return [
-      { tag: "mark" },
-      {
-        style: "background-color",
-        getAttrs: (value) => {
-          if (!value || value === "transparent" || value === "inherit") return false;
-          return { color: value };
-        },
-      },
-    ];
-  },
-  renderHTML({ HTMLAttributes }) {
-    return ["mark", HTMLAttributes, 0];
-  },
-  addAttributes() {
-    return {
-      color: {
-        default: "#fff3a0",
-        parseHTML: (el) => el.style.backgroundColor || null,
-        renderHTML: (attrs) => ({
-          style: `background-color: ${attrs.color || "#fff3a0"}`,
-        }),
-      },
-    };
-  },
-});
-
-const OverlineMark = Mark.create({
-  name: "overline",
-  parseHTML() {
-    return [
-      {
-        tag: "span",
-        getAttrs: (el) => {
-          const line = `${el.style.textDecorationLine || ""} ${el.style.textDecoration || ""}`;
-          return line.includes("overline") ? {} : false;
-        },
-      },
-    ];
-  },
-  renderHTML() {
-    return ["span", { style: "text-decoration: overline" }, 0];
-  },
-});
 
 const FONTS = [
   { label: "Arial", value: "Arial, Helvetica, sans-serif" },
@@ -145,21 +63,21 @@ const EMPTY_TIPTAP_DOC = {
   content: [{ type: "paragraph" }],
 };
 
-function normalizeEditorContent(content) {
-  if (content == null || content === "") {
-    return EMPTY_TIPTAP_DOC;
-  }
-  return content;
-}
-
-function contentEquals(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 function Editor() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const sharingToken = searchParams.get("token");
+  return (
+    <EditorSession
+      key={`${id}:${sharingToken || ""}`}
+      documentId={id}
+      sharingToken={sharingToken}
+    />
+  );
+}
+
+function EditorSession({ documentId, sharingToken }) {
+  const id = documentId;
   const navigate = useNavigate();
   const user = getUser();
 
@@ -170,7 +88,7 @@ function Editor() {
   const [shareLoading, setShareLoading] = useState(false);
   const [socketConnected, setSocketConnected] = useState(socket.connected);
   const [roomUsers, setRoomUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [collabDoc, setCollabDoc] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -185,28 +103,36 @@ function Editor() {
   const [importError, setImportError] = useState("");
   const [, setToolbarTick] = useState(0);
 
-  const docIdRef = useRef(id);
   const editorRef = useRef(null);
-  const pendingContentRef = useRef(null);
+  const navigateRef = useRef(navigate);
   const fileMenuRef = useRef(null);
   const shareMenuRef = useRef(null);
   const styleMenuRef = useRef(null);
   const importInputRef = useRef(null);
 
   const editor = useEditor({
-    extensions: [StarterKit, TextStyleMark, HighlightMark, OverlineMark],
-    content: EMPTY_TIPTAP_DOC,
-    editable: false,
+    immediatelyRender: false,
+    editable: Boolean(collabDoc),
+    extensions: collabDoc
+      ? [
+          StarterKit.configure({ undoRedo: false }),
+          TextStyleMark,
+          HighlightMark,
+          OverlineMark,
+          Collaboration.configure({
+            document: collabDoc.ydoc,
+            field: YJS_FRAGMENT,
+          }),
+          CollaborationCaret.configure({
+            provider: collabDoc.provider,
+            user: collabDoc.user,
+          }),
+        ]
+      : [StarterKit.configure({ undoRedo: false })],
     onTransaction: () => {
-      setToolbarTick((t) => t + 1);
+      setToolbarTick((tick) => tick + 1);
     },
-    onUpdate: ({ editor: ed }) => {
-      socket.emit("update-document", {
-        documentId: docIdRef.current,
-        content: ed.getJSON(),
-      });
-    },
-  });
+  }, [collabDoc]);
 
   function setTextStyle(attrs) {
     if (!editor) return;
@@ -245,33 +171,42 @@ function Editor() {
     else editor.chain().focus().setHeading({ level: Number(value) }).run();
   }
 
-  function applyEditorContent(nextContent) {
-    const content = normalizeEditorContent(nextContent);
-    if (editorRef.current) {
-      editorRef.current.commands.setContent(content, { emitUpdate: false });
-      pendingContentRef.current = null;
-    } else {
-      pendingContentRef.current = content;
-    }
-  }
-
   useEffect(() => {
     editorRef.current = editor;
-    if (editor && pendingContentRef.current !== null) {
-      editor.commands.setContent(pendingContentRef.current, { emitUpdate: false });
-      pendingContentRef.current = null;
-    }
   }, [editor]);
 
   useEffect(() => {
-    if (editor) {
-      editor.setEditable(!loading && !error);
-    }
-  }, [editor, loading, error]);
+    navigateRef.current = navigate;
+  }, [navigate]);
 
   useEffect(() => {
-    docIdRef.current = id;
     let active = true;
+    const ydoc = new Y.Doc();
+    const currentUser = getUser();
+    const presence = {
+      name: currentUser?.username || "User",
+      color: colorForUser(currentUser?.id || currentUser?.username || "user"),
+    };
+    let synced = false;
+    let syncTimeout;
+    const connection = createCollabConnection({
+      socket,
+      ydoc,
+      onSynced() {
+        if (!active || synced) return;
+        synced = true;
+        clearTimeout(syncTimeout);
+        // Bind the editor only after the server state is in this Y.Doc.
+        // Binding earlier writes the empty document into Yjs and races the real content.
+        setCollabDoc({ ydoc, provider: connection.provider, user: presence });
+      },
+    });
+    connection.awareness.setLocalStateField("user", presence);
+
+    syncTimeout = setTimeout(() => {
+      if (!active || synced) return;
+      setError((current) => current || "Could not sync this document. Check your connection and try again.");
+    }, 12000);
 
     async function load() {
       try {
@@ -279,16 +214,15 @@ function Editor() {
         if (!active) return;
         const doc = data.document || data;
         setTitle(doc.title || "");
-        applyEditorContent(doc.content);
         setSharingEnabled(Boolean(doc.sharing?.enabled));
-        setPermission(doc.owner === user?.id ? "owner" : sharingToken ? "editor" : null);
+        setPermission(doc.owner === currentUser?.id ? "owner" : sharingToken ? "editor" : null);
       } catch (err) {
         if (!active) return;
         if (err.status === 401) {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
           socket.disconnect();
-          navigate("/login", {
+          navigateRef.current("/login", {
             state: { from: `/documents/${id}${sharingToken ? `?token=${sharingToken}` : ""}` },
           });
           return;
@@ -300,17 +234,17 @@ function Editor() {
               ? "You do not have access to this document."
               : "Could not load this document."
         );
-      } finally {
-        if (active) setLoading(false);
       }
     }
 
     function joinRoom() {
+      if (!active) return;
       setSocketConnected(true);
       socket.emit("join-document", { documentId: id, sharingToken });
     }
 
     function onDisconnect() {
+      if (!active) return;
       setSocketConnected(false);
       setRoomUsers([]);
     }
@@ -320,7 +254,7 @@ function Editor() {
       setPermission(payload.permission);
       setSharingEnabled(Boolean(payload.sharingEnabled));
       setTitle(payload.title || "");
-      applyEditorContent(payload.content);
+      connection.startSync();
     }
 
     function onRoomUsers(users) {
@@ -328,20 +262,9 @@ function Editor() {
       setRoomUsers(Array.isArray(users) ? users : []);
     }
 
-    function onDocumentUpdated(payload) {
+    function onTitleUpdated(payload) {
       if (!active || payload.documentId !== id) return;
-      if (payload.title !== undefined) setTitle(payload.title);
-      if (
-        payload.content !== undefined &&
-        !contentEquals(editorRef.current?.getJSON(), payload.content)
-      ) {
-        applyEditorContent(payload.content);
-      }
-    }
-
-    function onUpdateError(err) {
-      if (!active) return;
-      setError(err?.message || "Could not update document.");
+      setTitle(payload.title || "");
     }
 
     function onJoinError(err) {
@@ -358,8 +281,7 @@ function Editor() {
     socket.on("disconnect", onDisconnect);
     socket.on("document-joined", onDocumentJoined);
     socket.on("room-users", onRoomUsers);
-    socket.on("document-updated", onDocumentUpdated);
-    socket.on("document-update-error", onUpdateError);
+    socket.on("title-updated", onTitleUpdated);
     socket.on("document-join-error", onJoinError);
     socket.on("connect_error", onConnectError);
 
@@ -372,17 +294,21 @@ function Editor() {
     load();
     return () => {
       active = false;
+      clearTimeout(syncTimeout);
       socket.off("connect", joinRoom);
       socket.off("disconnect", onDisconnect);
       socket.off("document-joined", onDocumentJoined);
       socket.off("room-users", onRoomUsers);
-      socket.off("document-updated", onDocumentUpdated);
-      socket.off("document-update-error", onUpdateError);
+      socket.off("title-updated", onTitleUpdated);
       socket.off("document-join-error", onJoinError);
       socket.off("connect_error", onConnectError);
+      editorRef.current?.destroy();
+      editorRef.current = null;
+      connection.destroy();
+      ydoc.destroy();
       socket.disconnect();
+      setCollabDoc(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, sharingToken]);
 
   async function enableSharing() {
@@ -474,8 +400,6 @@ function Editor() {
         sharingToken,
       });
       const nextContent = imported.content || EMPTY_TIPTAP_DOC;
-      applyEditorContent(nextContent);
-
       const untitled =
         !title ||
         title === "Untitled" ||
@@ -483,13 +407,34 @@ function Editor() {
       const nextTitle =
         untitled && imported.suggestedTitle ? imported.suggestedTitle : title;
 
-      if (nextTitle !== title) setTitle(nextTitle);
+      if (!socket.connected) {
+        setImportError("You are offline. Reconnect and try the import again.");
+        return;
+      }
 
-      socket.emit("update-document", {
-        documentId: id,
-        content: nextContent,
-        ...(nextTitle !== title ? { title: nextTitle } : {}),
+      const replaced = await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          resolve({ ok: false, message: "Could not import this Word file." });
+        }, 15000);
+        socket.emit(
+          "replace-document",
+          {
+            documentId: id,
+            content: nextContent,
+            ...(nextTitle !== title ? { title: nextTitle } : {}),
+          },
+          (response) => {
+            clearTimeout(timer);
+            resolve(response);
+          }
+        );
       });
+
+      if (!replaced?.ok) {
+        setImportError(replaced?.message || "Could not import this Word file.");
+        return;
+      }
+      if (replaced.title) setTitle(replaced.title);
       closeFileMenu();
     } catch (err) {
       setImportError(err.message || "Could not import this Word file.");
@@ -538,7 +483,7 @@ function Editor() {
   function handleTitleChange(e) {
     const nextTitle = e.target.value;
     setTitle(nextTitle);
-    socket.emit("update-document", { documentId: id, title: nextTitle });
+    socket.emit("update-title", { documentId: id, title: nextTitle });
   }
 
   function logout() {
@@ -548,6 +493,10 @@ function Editor() {
     navigate("/login");
   }
 
+  const collaborative = Boolean(
+    editor?.extensionManager?.extensions?.some((extension) => extension.name === "collaboration")
+  );
+  const loading = !collaborative;
   const locked = !editor || loading;
   const fontFamily = editor?.getAttributes("textStyle")?.fontFamily || "";
   const fontSize = editor?.getAttributes("textStyle")?.fontSize || "16px";
@@ -727,6 +676,10 @@ function Editor() {
           <div className="ed-message">
             <p>{error}</p>
             <Link to="/dashboard" className="ed-pill">Back to dashboard</Link>
+          </div>
+        ) : loading ? (
+          <div className="ed-message">
+            <p>Loading document…</p>
           </div>
         ) : (
           <div className="editor-container">
