@@ -168,15 +168,18 @@ function Dashboard() {
 
           <div className="dash-user">
             <span className="dash-username">{user?.username || "Account"}</span>
-            <button type="button" className="dash-pill" onClick={logout}>
-              Log out
-            </button>
+            <div className="dash-actions">
+              <Link to="/profile" className="dash-textlink">Profile</Link>
+              <button type="button" className="dash-pill" onClick={logout}>
+                Log out
+              </button>
+            </div>
           </div>
         </div>
       </nav>
 
       <main className="dash-main">
-        <header className="dash-header dash-enter">
+        <header className="dash-header">
           <div>
             <h1>Your documents</h1>
             <p>Open a document or start a new one.</p>
@@ -195,11 +198,11 @@ function Dashboard() {
         {error && <p className="dash-error">{error}</p>}
 
         {loading ? (
-          <p className="dash-muted">Loading</p>
+          <p className="dash-status">Loading documents</p>
         ) : documents.length === 0 ? (
-          <section className="dash-empty dash-enter" style={{ "--delay": "80ms" }}>
+          <section className="dash-empty">
             <h2>No documents yet</h2>
-            <p>Create your first document and share the link to start writing together.</p>
+            <p>Create a document and share the link when you want to write together.</p>
             <button
               type="button"
               className="dash-primary"
@@ -210,60 +213,56 @@ function Dashboard() {
             </button>
           </section>
         ) : (
-          <section className="dash-grid">
-            {documents.map((doc, i) => (
+          <section className="dash-list">
+            {documents.map((doc) => (
               <div
                 key={doc._id}
-                className="dash-card dash-enter"
-                style={{ "--delay": `${Math.min(i, 8) * 50 + 80}ms`, cursor: "pointer" }}
+                className="dash-row"
                 onClick={() => {
                   if (editingId !== doc._id) {
                     navigate(`/documents/${doc._id}`);
                   }
                 }}
               >
-                <div>
-                  {editingId === doc._id ? (
-                    <form
-                      onSubmit={(e) => saveRename(e, doc._id)}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <input
-                        type="text"
-                        className="dash-rename-input"
-                        autoFocus
-                        value={editingTitle}
-                        onChange={(e) => setEditingTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape") setEditingId(null);
-                        }}
-                        onBlur={(e) => saveRename(e, doc._id)}
-                        maxLength={120}
-                      />
-                    </form>
-                  ) : (
-                    <h3>{doc.title || "Untitled"}</h3>
-                  )}
-                </div>
+                {editingId === doc._id ? (
+                  <form
+                    className="dash-rename"
+                    onSubmit={(e) => saveRename(e, doc._id)}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="text"
+                      className="dash-rename-input"
+                      autoFocus
+                      value={editingTitle}
+                      onChange={(e) => setEditingTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setEditingId(null);
+                      }}
+                      onBlur={(e) => saveRename(e, doc._id)}
+                      maxLength={120}
+                    />
+                  </form>
+                ) : (
+                  <h3>{doc.title || "Untitled"}</h3>
+                )}
 
-                <div className="dash-card-footer">
-                  <span>Updated {formatDate(doc.updatedAt)}</span>
-                  <div className="dash-card-actions" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      className="dash-card-action"
-                      onClick={(e) => startRename(e, doc)}
-                    >
-                      Rename
-                    </button>
-                    <button
-                      type="button"
-                      className="dash-card-action dash-card-delete"
-                      onClick={(e) => deleteDocument(e, doc._id)}
-                    >
-                      Delete
-                    </button>
-                  </div>
+                <span className="dash-row-date">Updated {formatDate(doc.updatedAt)}</span>
+                <div className="dash-row-actions" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="dash-row-action"
+                    onClick={(e) => startRename(e, doc)}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-row-action dash-row-delete"
+                    onClick={(e) => deleteDocument(e, doc._id)}
+                  >
+                    Delete
+                  </button>
                 </div>
               </div>
             ))}

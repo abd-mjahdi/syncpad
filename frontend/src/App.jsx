@@ -4,6 +4,7 @@ import Home from "./pages/Home";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import Dashboard from "./pages/Dashboard";
+import Profile from "./pages/Profile";
 import Editor from "./pages/Editor";
 
 function App() {
@@ -18,6 +19,11 @@ function App() {
       <Route path="/dashboard" element={
         <ProtectedRoute> 
         <Dashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="/profile" element={
+        <ProtectedRoute>
+        <Profile />
         </ProtectedRoute>
       } />
       <Route path="/" element={<Home />} />

@@ -8,8 +8,25 @@ import {
 const PAGE_MARGIN = 72;
 const DEFAULT_COLOR = "#171717";
 
-const pdfFont = ({ bold, italic, code }) => {
-  if (code) return "Courier";
+const pdfFont = ({ bold, italic, code, fontFamily }) => {
+  const family = fontFamily || "";
+  const mono = code || /courier/i.test(family);
+  const serif = !mono && /times|georgia/i.test(family);
+
+  if (mono) {
+    if (bold && italic) return "Courier-BoldOblique";
+    if (bold) return "Courier-Bold";
+    if (italic) return "Courier-Oblique";
+    return "Courier";
+  }
+
+  if (serif) {
+    if (bold && italic) return "Times-BoldItalic";
+    if (bold) return "Times-Bold";
+    if (italic) return "Times-Italic";
+    return "Times-Roman";
+  }
+
   if (bold && italic) return "Helvetica-BoldOblique";
   if (bold) return "Helvetica-Bold";
   if (italic) return "Helvetica-Oblique";

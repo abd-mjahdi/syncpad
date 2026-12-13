@@ -92,6 +92,8 @@ export const getRunStyle = (marks = []) => {
     strike: false,
     color: null,
     fontSize: null,
+    fontFamily: null,
+    highlight: null,
     code: false,
   };
 
@@ -104,6 +106,10 @@ export const getRunStyle = (marks = []) => {
     if (mark.type === "textStyle") {
       style.color = mark.attrs?.color || style.color;
       style.fontSize = mark.attrs?.fontSize || style.fontSize;
+      style.fontFamily = mark.attrs?.fontFamily || style.fontFamily;
+    }
+    if (mark.type === "highlight") {
+      style.highlight = mark.attrs?.color || style.highlight;
     }
   }
 

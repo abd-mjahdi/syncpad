@@ -74,6 +74,7 @@ const marksFromElement = (el, inherited) => {
   }`.toLowerCase();
   if (decoration.includes("underline")) marks = pushMark(marks, "underline");
   if (decoration.includes("line-through")) marks = pushMark(marks, "strike");
+  if (decoration.includes("overline")) marks = pushMark(marks, "overline");
   if (style["font-weight"] && Number(style["font-weight"]) >= 600) {
     marks = pushMark(marks, "bold");
   }
@@ -81,11 +82,18 @@ const marksFromElement = (el, inherited) => {
 
   const color = style.color;
   const fontSize = style["font-size"];
-  if (color || fontSize) {
+  const fontFamily = style["font-family"];
+  if (color || fontSize || fontFamily) {
     const attrs = {};
     if (color) attrs.color = color;
     if (fontSize) attrs.fontSize = fontSize;
+    if (fontFamily) attrs.fontFamily = fontFamily;
     marks = pushMark(marks, "textStyle", attrs);
+  }
+
+  const background = style["background-color"];
+  if (background && background !== "transparent" && background !== "inherit") {
+    marks = pushMark(marks, "highlight", { color: background });
   }
 
   return marks;

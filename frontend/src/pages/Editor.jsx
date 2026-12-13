@@ -3,11 +3,25 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useEditor, EditorContent } from "@tiptap/react";
 import { Mark } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import socket from "../socket/socket";
+import api from "../services/api";
+import { downloadDocumentExport } from "../services/exportService";
+import { importDocumentDocx } from "../services/importService";
+import "../editor.css";
 
 const TextStyleMark = Mark.create({
   name: "textStyle",
   parseHTML() {
-    return [{ tag: "span" }];
+    return [
+      {
+        tag: "span",
+        getAttrs: (el) => {
+          const style = el.style;
+          if (!style.color && !style.fontSize && !style.fontFamily) return false;
+          return {};
+        },
+      },
+    ];
   },
   renderHTML({ HTMLAttributes }) {
     return ["span", HTMLAttributes, 0];
@@ -24,14 +38,92 @@ const TextStyleMark = Mark.create({
         parseHTML: (el) => el.style.fontSize || null,
         renderHTML: (attrs) => (attrs.fontSize ? { style: `font-size: ${attrs.fontSize}` } : {}),
       },
+      fontFamily: {
+        default: null,
+        parseHTML: (el) => el.style.fontFamily || null,
+        renderHTML: (attrs) =>
+          attrs.fontFamily ? { style: `font-family: ${attrs.fontFamily}` } : {},
+      },
     };
   },
 });
-import socket from "../socket/socket";
-import api from "../services/api";
-import { downloadDocumentExport } from "../services/exportService";
-import { importDocumentDocx } from "../services/importService";
-import "../editor.css";
+
+const HighlightMark = Mark.create({
+  name: "highlight",
+  parseHTML() {
+    return [
+      { tag: "mark" },
+      {
+        style: "background-color",
+        getAttrs: (value) => {
+          if (!value || value === "transparent" || value === "inherit") return false;
+          return { color: value };
+        },
+      },
+    ];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["mark", HTMLAttributes, 0];
+  },
+  addAttributes() {
+    return {
+      color: {
+        default: "#fff3a0",
+        parseHTML: (el) => el.style.backgroundColor || null,
+        renderHTML: (attrs) => ({
+          style: `background-color: ${attrs.color || "#fff3a0"}`,
+        }),
+      },
+    };
+  },
+});
+
+const OverlineMark = Mark.create({
+  name: "overline",
+  parseHTML() {
+    return [
+      {
+        tag: "span",
+        getAttrs: (el) => {
+          const line = `${el.style.textDecorationLine || ""} ${el.style.textDecoration || ""}`;
+          return line.includes("overline") ? {} : false;
+        },
+      },
+    ];
+  },
+  renderHTML() {
+    return ["span", { style: "text-decoration: overline" }, 0];
+  },
+});
+
+const FONTS = [
+  { label: "Arial", value: "Arial, Helvetica, sans-serif" },
+  { label: "Georgia", value: "Georgia, serif" },
+  { label: "Times New Roman", value: "'Times New Roman', Times, serif" },
+  { label: "Courier New", value: "'Courier New', Courier, monospace" },
+  { label: "Verdana", value: "Verdana, Geneva, sans-serif" },
+  { label: "Trebuchet MS", value: "'Trebuchet MS', sans-serif" },
+];
+
+const FONT_SIZES = ["12px", "14px", "16px", "18px", "20px", "24px", "32px"];
+
+const TEXT_COLORS = [
+  { label: "Black", value: "#171717" },
+  { label: "Red", value: "#b91c1c" },
+  { label: "Blue", value: "#1d4ed8" },
+  { label: "Green", value: "#166534" },
+  { label: "Brown", value: "#a16207" },
+  { label: "Purple", value: "#7e22ce" },
+];
+
+const HIGHLIGHTS = [
+  { label: "None", value: "" },
+  { label: "Yellow", value: "#fff3a0" },
+  { label: "Green", value: "#bbf7d0" },
+  { label: "Blue", value: "#bfdbfe" },
+  { label: "Pink", value: "#fecaca" },
+  { label: "Purple", value: "#e9d5ff" },
+];
 
 function authHeaders(sharingToken) {
   const token = localStorage.getItem("token");
@@ -82,7 +174,6 @@ function Editor() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [filePanel, setFilePanel] = useState(null);
@@ -99,7 +190,7 @@ function Editor() {
   const importInputRef = useRef(null);
 
   const editor = useEditor({
-    extensions: [StarterKit, TextStyleMark],
+    extensions: [StarterKit, TextStyleMark, HighlightMark, OverlineMark],
     content: EMPTY_TIPTAP_DOC,
     editable: false,
     onTransaction: () => {
@@ -116,11 +207,38 @@ function Editor() {
   function setTextStyle(attrs) {
     if (!editor) return;
     const next = { ...editor.getAttributes("textStyle"), ...attrs };
-    if (!next.color && !next.fontSize) {
+    if (!next.color) next.color = null;
+    if (!next.fontSize) next.fontSize = null;
+    if (!next.fontFamily) next.fontFamily = null;
+
+    if (!next.color && !next.fontSize && !next.fontFamily) {
       editor.chain().focus().unsetMark("textStyle").run();
     } else {
       editor.chain().focus().setMark("textStyle", next).run();
     }
+  }
+
+  function applyHighlight(color) {
+    if (!editor) return;
+    if (!color) {
+      editor.chain().focus().unsetMark("highlight").run();
+      return;
+    }
+    editor.chain().focus().setMark("highlight", { color }).run();
+  }
+
+  function paragraphValue() {
+    if (!editor) return "p";
+    if (editor.isActive("heading", { level: 1 })) return "1";
+    if (editor.isActive("heading", { level: 2 })) return "2";
+    if (editor.isActive("heading", { level: 3 })) return "3";
+    return "p";
+  }
+
+  function setParagraphStyle(value) {
+    if (!editor) return;
+    if (value === "p") editor.chain().focus().setParagraph().run();
+    else editor.chain().focus().setHeading({ level: Number(value) }).run();
   }
 
   function applyEditorContent(nextContent) {
@@ -420,6 +538,15 @@ function Editor() {
     navigate("/login");
   }
 
+  const locked = !editor || loading;
+  const fontFamily = editor?.getAttributes("textStyle")?.fontFamily || "";
+  const fontSize = editor?.getAttributes("textStyle")?.fontSize || "16px";
+  const sizeOptions = FONT_SIZES.includes(fontSize) ? FONT_SIZES : [fontSize, ...FONT_SIZES];
+  const currentColor = (editor?.getAttributes("textStyle")?.color || "").toLowerCase();
+  const currentHighlight = editor?.isActive("highlight")
+    ? (editor.getAttributes("highlight").color || "").toLowerCase()
+    : "";
+
   return (
     <div className="ed">
       <div
@@ -429,9 +556,6 @@ function Editor() {
 
       <aside className={`ed-sidebar${sidebarOpen ? " open" : ""}`} aria-hidden={!sidebarOpen}>
         <div className="ed-sidebar-header">
-          <div className="ed-sidebar-avatar">
-            {(user?.username?.[0] || "U").toUpperCase()}
-          </div>
           <div className="ed-sidebar-user">
             <strong>{user?.username || "Account"}</strong>
             <span>{user?.email || ""}</span>
@@ -440,11 +564,8 @@ function Editor() {
             type="button"
             className="ed-sidebar-close"
             onClick={() => setSidebarOpen(false)}
-            aria-label="Close sidebar"
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10 12L6 8l4-4" />
-            </svg>
+            Close
           </button>
         </div>
 
@@ -454,48 +575,20 @@ function Editor() {
             className="ed-sidebar-item"
             onClick={() => navigate("/dashboard")}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <path d="M14 2v6h6" />
-              <path d="M16 13H8M16 17H8M10 9H8" />
-            </svg>
-            <span>My documents</span>
+            Documents
           </button>
-
           <button
             type="button"
-            className={`ed-sidebar-item${showProfile ? " selected" : ""}`}
-            onClick={() => setShowProfile((prev) => !prev)}
+            className="ed-sidebar-item"
+            onClick={() => navigate("/profile")}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M20 21a8 8 0 1 0-16 0" />
-            </svg>
-            <span>Profile</span>
+            Profile
           </button>
-
-          {showProfile && (
-            <div className="ed-profile-card">
-              <div>
-                <small>Username</small>
-                <p>{user?.username || "N/A"}</p>
-              </div>
-              <div>
-                <small>Email</small>
-                <p>{user?.email || "N/A"}</p>
-              </div>
-            </div>
-          )}
         </nav>
 
         <div className="ed-sidebar-footer">
-          <button type="button" className="ed-sidebar-item ed-sidebar-logout" onClick={logout}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <path d="M16 17l5-5-5-5" />
-              <path d="M21 12H9" />
-            </svg>
-            <span>Log out</span>
+          <button type="button" className="ed-sidebar-item" onClick={logout}>
+            Log out
           </button>
         </div>
       </aside>
@@ -507,13 +600,8 @@ function Editor() {
               type="button"
               className="ed-menu-btn"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open menu"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="3" y="4.5" width="18" height="3.2" rx="1.6" />
-                <rect x="3" y="10.4" width="18" height="3.2" rx="1.6" />
-                <rect x="3" y="16.3" width="18" height="3.2" rx="1.6" />
-              </svg>
+              Menu
             </button>
             <Link to="/dashboard" className="ed-logo">SyncPad</Link>
           </div>
@@ -549,21 +637,13 @@ function Editor() {
             {sharingEnabled && roomUsers.length > 1 && (
               <div className="ed-presence" aria-label="Connected users">
                 {roomUsers.map((u) => (
-                  <div key={u.userId} className="ed-presence-user" title={u.username}>
-                    <div className="ed-presence-avatar">
-                      {(u.username?.[0] || "U").toUpperCase()}
-                    </div>
-                    <span className="ed-presence-name">{u.username}</span>
-                  </div>
+                  <span key={u.userId} className="ed-presence-name">
+                    {u.username}
+                  </span>
                 ))}
               </div>
             )}
-            {!socketConnected && (
-              <span className="ed-status">
-                <i className="ed-status-dot" />
-                Offline
-              </span>
-            )}
+            {!socketConnected && <span className="ed-status">Offline</span>}
           </div>
         </div>
       </header>
@@ -615,9 +695,7 @@ function Editor() {
                           }
                         >
                           <span>Share</span>
-                          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M6 4l4 4-4 4" />
-                          </svg>
+                          <span className="ed-file-caret" aria-hidden="true">›</span>
                         </button>
                         {filePanel === "share" && (
                           <div className="ed-file-panel" role="menu">
@@ -695,9 +773,7 @@ function Editor() {
                         }
                       >
                         <span>Export as</span>
-                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M6 4l4 4-4 4" />
-                        </svg>
+                        <span className="ed-file-caret" aria-hidden="true">›</span>
                       </button>
                       {filePanel === "export" && (
                         <div className="ed-file-submenu" role="menu">
@@ -732,169 +808,177 @@ function Editor() {
               <button
                 type="button"
                 onClick={() => editor?.chain().focus().undo().run()}
-                disabled={!editor || loading || !editor.can().undo()}
-                aria-label="Undo"
-                title="Undo"
+                disabled={locked || !editor.can().undo()}
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 7v6h6" />
-                  <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
-                </svg>
+                Undo
               </button>
-
               <button
                 type="button"
                 onClick={() => editor?.chain().focus().redo().run()}
-                disabled={!editor || loading || !editor.can().redo()}
-                aria-label="Redo"
-                title="Redo"
+                disabled={locked || !editor.can().redo()}
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 7v6h-6" />
-                  <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7" />
-                </svg>
+                Redo
               </button>
 
               <span className="toolbar-sep" />
 
               <select
-                className="toolbar-select"
-                value={editor?.getAttributes("textStyle").fontSize || "16px"}
-                onChange={(e) => setTextStyle({ fontSize: e.target.value })}
-                disabled={!editor || loading}
-                aria-label="Font size"
-                title="Font size"
+                className="toolbar-select toolbar-font"
+                aria-label="Font"
+                value={fontFamily}
+                onChange={(e) => setTextStyle({ fontFamily: e.target.value })}
+                disabled={locked}
               >
-                <option value="12px">12</option>
-                <option value="14px">14</option>
-                <option value="16px">16</option>
-                <option value="18px">18</option>
-                <option value="20px">20</option>
-                <option value="24px">24</option>
-                <option value="32px">32</option>
+                <option value="">Default</option>
+                {FONTS.map((font) => (
+                  <option key={font.label} value={font.value} style={{ fontFamily: font.value }}>
+                    {font.label}
+                  </option>
+                ))}
+                {fontFamily && !FONTS.some((font) => font.value === fontFamily) && (
+                  <option value={fontFamily}>{fontFamily}</option>
+                )}
               </select>
 
-              <input
-                type="color"
-                className="toolbar-color"
-                value={editor?.getAttributes("textStyle").color || "#171717"}
-                onChange={(e) => setTextStyle({ color: e.target.value })}
-                disabled={!editor || loading}
-                aria-label="Text color"
-                title="Text color"
-              />
+              <select
+                className="toolbar-select toolbar-size"
+                aria-label="Font size"
+                value={fontSize}
+                onChange={(e) => setTextStyle({ fontSize: e.target.value })}
+                disabled={locked}
+              >
+                {sizeOptions.map((size) => (
+                  <option key={size} value={size}>
+                    {parseInt(size, 10) || size}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="toolbar-select toolbar-style"
+                aria-label="Paragraph style"
+                value={paragraphValue()}
+                onChange={(e) => setParagraphStyle(e.target.value)}
+                disabled={locked}
+              >
+                <option value="p">Normal text</option>
+                <option value="1">Heading 1</option>
+                <option value="2">Heading 2</option>
+                <option value="3">Heading 3</option>
+              </select>
 
               <span className="toolbar-sep" />
 
               <button
                 type="button"
-                className={editor?.isActive("bold") ? "active" : ""}
+                className={`tb-b${editor?.isActive("bold") ? " active" : ""}`}
                 onClick={() => editor?.chain().focus().toggleBold().run()}
-                disabled={!editor || loading}
+                disabled={locked}
                 aria-label="Bold"
-                title="Bold"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z" />
-                  <path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z" />
-                </svg>
+                B
               </button>
-
               <button
                 type="button"
-                className={editor?.isActive("italic") ? "active" : ""}
+                className={`tb-i${editor?.isActive("italic") ? " active" : ""}`}
                 onClick={() => editor?.chain().focus().toggleItalic().run()}
-                disabled={!editor || loading}
+                disabled={locked}
                 aria-label="Italic"
-                title="Italic"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="19" y1="4" x2="10" y2="4" />
-                  <line x1="14" y1="20" x2="5" y2="20" />
-                  <line x1="15" y1="4" x2="9" y2="20" />
-                </svg>
+                I
               </button>
-
               <button
                 type="button"
-                className={editor?.isActive("underline") ? "active" : ""}
+                className={`tb-u${editor?.isActive("underline") ? " active" : ""}`}
                 onClick={() => editor?.chain().focus().toggleUnderline().run()}
-                disabled={!editor || loading}
+                disabled={locked}
                 aria-label="Underline"
-                title="Underline"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 4v6a6 6 0 0 0 12 0V4" />
-                  <line x1="4" y1="20" x2="20" y2="20" />
-                </svg>
+                U
               </button>
-
               <button
                 type="button"
-                className={editor?.isActive("heading", { level: 1 }) ? "active" : ""}
-                onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
-                disabled={!editor || loading}
-                aria-label="Heading 1"
-                title="Heading 1"
+                className={`tb-s${editor?.isActive("strike") ? " active" : ""}`}
+                onClick={() => editor?.chain().focus().toggleStrike().run()}
+                disabled={locked}
+                aria-label="Strikethrough"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 12h8" />
-                  <path d="M4 18V6" />
-                  <path d="M12 18V6" />
-                  <path d="M17 10l2-2v10" />
-                </svg>
+                S
               </button>
-
               <button
                 type="button"
-                className={editor?.isActive("heading", { level: 2 }) ? "active" : ""}
-                onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-                disabled={!editor || loading}
-                aria-label="Heading 2"
-                title="Heading 2"
+                className={`tb-o${editor?.isActive("overline") ? " active" : ""}`}
+                onClick={() => editor?.chain().focus().toggleMark("overline").run()}
+                disabled={locked}
+                aria-label="Overline"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 12h8" />
-                  <path d="M4 18V6" />
-                  <path d="M12 18V6" />
-                  <path d="M21 18h-4c0-4 4-3 4-6 0-1.5-2-2.5-4-1" />
-                </svg>
+                Overline
               </button>
+
+              <span className="toolbar-sep" />
+
+              <span className="toolbar-label">Color</span>
+              <select
+                className="toolbar-select"
+                aria-label="Text color"
+                value={currentColor}
+                onChange={(e) => setTextStyle({ color: e.target.value })}
+                disabled={locked}
+              >
+                <option value="">Default</option>
+                {TEXT_COLORS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+                {currentColor && !TEXT_COLORS.some((item) => item.value === currentColor) && (
+                  <option value={currentColor}>Custom</option>
+                )}
+              </select>
+              <input
+                type="color"
+                className="toolbar-color"
+                value={/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(currentColor) ? currentColor : "#171717"}
+                onChange={(e) => setTextStyle({ color: e.target.value })}
+                disabled={locked}
+                aria-label="Custom text color"
+              />
+
+              <span className="toolbar-label">Highlight</span>
+              <select
+                className="toolbar-select"
+                aria-label="Highlight"
+                value={currentHighlight}
+                onChange={(e) => applyHighlight(e.target.value)}
+                disabled={locked}
+              >
+                {HIGHLIGHTS.map((item) => (
+                  <option key={item.label} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+                {currentHighlight && !HIGHLIGHTS.some((item) => item.value === currentHighlight) && (
+                  <option value={currentHighlight}>Custom</option>
+                )}
+              </select>
+
+              <span className="toolbar-sep" />
 
               <button
                 type="button"
                 className={editor?.isActive("bulletList") ? "active" : ""}
                 onClick={() => editor?.chain().focus().toggleBulletList().run()}
-                disabled={!editor || loading}
-                aria-label="Bullet list"
-                title="Bullet list"
+                disabled={locked}
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="8" y1="6" x2="21" y2="6" />
-                  <line x1="8" y1="12" x2="21" y2="12" />
-                  <line x1="8" y1="18" x2="21" y2="18" />
-                  <circle cx="4" cy="6" r="1" fill="currentColor" />
-                  <circle cx="4" cy="12" r="1" fill="currentColor" />
-                  <circle cx="4" cy="18" r="1" fill="currentColor" />
-                </svg>
+                Bullets
               </button>
-
               <button
                 type="button"
                 className={editor?.isActive("orderedList") ? "active" : ""}
                 onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-                disabled={!editor || loading}
-                aria-label="Numbered list"
-                title="Numbered list"
+                disabled={locked}
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="10" y1="6" x2="21" y2="6" />
-                  <line x1="10" y1="12" x2="21" y2="12" />
-                  <line x1="10" y1="18" x2="21" y2="18" />
-                  <path d="M4 6h1v4" />
-                  <path d="M4 10h2" />
-                  <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
-                </svg>
+                Numbered
               </button>
             </div>
 

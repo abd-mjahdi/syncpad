@@ -5,6 +5,7 @@ import {
   TextRun,
   HeadingLevel,
   BorderStyle,
+  ShadingType,
 } from "docx";
 import {
   getRunStyle,
@@ -35,10 +36,23 @@ const colorToHex = (value) => {
   return undefined;
 };
 
+const docxFontName = (style, extra) => {
+  if (style.code || extra.code) return "Courier New";
+  const family = style.fontFamily || "";
+  if (/courier/i.test(family)) return "Courier New";
+  if (/times/i.test(family)) return "Times New Roman";
+  if (/georgia/i.test(family)) return "Georgia";
+  if (/verdana/i.test(family)) return "Verdana";
+  if (/trebuchet/i.test(family)) return "Trebuchet MS";
+  if (/arial/i.test(family)) return "Arial";
+  return "Calibri";
+};
+
 const runsToText = (runs, extra = {}) =>
   (runs || [{ text: "", marks: [] }]).map((run) => {
     const style = getRunStyle(run.marks);
     const fontSize = parseFontSize(style.fontSize, extra.baseSize || 16);
+    const highlightFill = colorToHex(style.highlight);
 
     return new TextRun({
       text: run.text || "",
@@ -48,7 +62,10 @@ const runsToText = (runs, extra = {}) =>
       strike: style.strike,
       color: colorToHex(style.color),
       size: Math.round(fontSize * 1.5),
-      font: style.code || extra.code ? "Courier New" : "Calibri",
+      font: docxFontName(style, extra),
+      ...(highlightFill
+        ? { shading: { type: ShadingType.CLEAR, fill: highlightFill } }
+        : {}),
     });
   });
 

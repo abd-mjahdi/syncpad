@@ -66,3 +66,33 @@ export const login = async ({ email, password }) => {
     },
   };
 };
+
+export const updateUsername = async (userId, username) => {
+  const name = typeof username === "string" ? username.trim() : "";
+
+  if (!name) {
+    throw { status: 400, message: "Username is required" };
+  }
+
+  if (name.length > 40) {
+    throw { status: 400, message: "Username must be 40 characters or fewer" };
+  }
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { username: name },
+    { new: true }
+  );
+
+  if (!user) {
+    throw { status: 404, message: "User not found" };
+  }
+
+  return {
+    user: {
+      id: user._id,
+      username: user.username,
+      email: user.email,
+    },
+  };
+};
