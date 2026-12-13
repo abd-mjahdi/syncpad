@@ -58,6 +58,8 @@ function getUser() {
   }
 }
 
+const SYNC_ERROR = "Could not sync this document. Check your connection and try again.";
+
 const EMPTY_TIPTAP_DOC = {
   type: "doc",
   content: [{ type: "paragraph" }],
@@ -196,6 +198,7 @@ function EditorSession({ documentId, sharingToken }) {
         if (!active || synced) return;
         synced = true;
         clearTimeout(syncTimeout);
+        setError((current) => (current === SYNC_ERROR ? "" : current));
         // Bind the editor only after the server state is in this Y.Doc.
         // Binding earlier writes the empty document into Yjs and races the real content.
         setCollabDoc({ ydoc, provider: connection.provider, user: presence });
@@ -205,7 +208,7 @@ function EditorSession({ documentId, sharingToken }) {
 
     syncTimeout = setTimeout(() => {
       if (!active || synced) return;
-      setError((current) => current || "Could not sync this document. Check your connection and try again.");
+      setError((current) => current || SYNC_ERROR);
     }, 12000);
 
     async function load() {
