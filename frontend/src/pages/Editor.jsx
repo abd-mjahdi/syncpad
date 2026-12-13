@@ -177,6 +177,8 @@ function Editor() {
   const [editingTitle, setEditingTitle] = useState(false);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [filePanel, setFilePanel] = useState(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState(null);
   const [exportError, setExportError] = useState("");
   const [importing, setImporting] = useState(false);
@@ -187,6 +189,8 @@ function Editor() {
   const editorRef = useRef(null);
   const pendingContentRef = useRef(null);
   const fileMenuRef = useRef(null);
+  const shareMenuRef = useRef(null);
+  const styleMenuRef = useRef(null);
   const importInputRef = useRef(null);
 
   const editor = useEditor({
@@ -429,17 +433,23 @@ function Editor() {
   }
 
   useEffect(() => {
-    if (!fileMenuOpen) return;
+    if (!fileMenuOpen && !shareOpen && !styleMenuOpen) return;
 
     function onPointerDown(event) {
-      if (!fileMenuRef.current?.contains(event.target)) {
+      if (fileMenuOpen && !fileMenuRef.current?.contains(event.target)) {
         closeFileMenu();
+      }
+      if (shareOpen && !shareMenuRef.current?.contains(event.target)) {
+        setShareOpen(false);
+      }
+      if (styleMenuOpen && !styleMenuRef.current?.contains(event.target)) {
+        setStyleMenuOpen(false);
       }
     }
 
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [fileMenuOpen]);
+  }, [fileMenuOpen, shareOpen, styleMenuOpen]);
 
   async function handleImportFile(event) {
     const file = event.target.files?.[0];
@@ -644,6 +654,70 @@ function Editor() {
               </div>
             )}
             {!socketConnected && <span className="ed-status">Offline</span>}
+            {permission === "owner" && (
+              <div className="ed-share" ref={shareMenuRef}>
+                <button
+                  type="button"
+                  className={`ed-share-btn${shareOpen ? " open" : ""}`}
+                  onClick={() => {
+                    closeFileMenu();
+                    setStyleMenuOpen(false);
+                    setShareOpen((open) => !open);
+                  }}
+                  disabled={loading || !!error}
+                >
+                  Share
+                </button>
+                {shareOpen && (
+                  <div className="ed-share-menu">
+                    <div className="ed-share-row">
+                      <span>Sharing {sharingEnabled ? "on" : "off"}</span>
+                      <button
+                        type="button"
+                        className="ed-share-toggle"
+                        onClick={sharingEnabled ? disableSharing : enableSharing}
+                        disabled={shareLoading}
+                      >
+                        {shareLoading
+                          ? "..."
+                          : sharingEnabled
+                            ? "Turn off"
+                            : "Turn on"}
+                      </button>
+                    </div>
+                    {sharingEnabled && (
+                      shareLink ? (
+                        <div className="ed-share-link-row">
+                          <input
+                            type="text"
+                            className="ed-share-input"
+                            value={shareLink}
+                            readOnly
+                            aria-label="Share link"
+                          />
+                          <button
+                            type="button"
+                            className="ed-share-copy"
+                            onClick={copyShareLink}
+                          >
+                            {copied ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ed-share-new"
+                          onClick={enableSharing}
+                          disabled={shareLoading}
+                        >
+                          Generate new link
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -662,6 +736,8 @@ function Editor() {
                   type="button"
                   className={`ed-file-btn${fileMenuOpen ? " open" : ""}`}
                   onClick={() => {
+                    setShareOpen(false);
+                    setStyleMenuOpen(false);
                     if (fileMenuOpen) closeFileMenu();
                     else setFileMenuOpen(true);
                   }}
@@ -681,72 +757,6 @@ function Editor() {
                     >
                       Rename
                     </button>
-
-                    {permission === "owner" && (
-                      <div className={`ed-file-submenu-wrap${filePanel === "share" ? " open" : ""}`}>
-                        <button
-                          type="button"
-                          className="ed-file-item"
-                          role="menuitem"
-                          aria-haspopup="menu"
-                          aria-expanded={filePanel === "share"}
-                          onClick={() =>
-                            setFilePanel((prev) => (prev === "share" ? null : "share"))
-                          }
-                        >
-                          <span>Share</span>
-                          <span className="ed-file-caret" aria-hidden="true">›</span>
-                        </button>
-                        {filePanel === "share" && (
-                          <div className="ed-file-panel" role="menu">
-                            <div className="ed-share-row">
-                              <span>Sharing {sharingEnabled ? "on" : "off"}</span>
-                              <button
-                                type="button"
-                                className="ed-share-toggle"
-                                onClick={sharingEnabled ? disableSharing : enableSharing}
-                                disabled={shareLoading}
-                              >
-                                {shareLoading
-                                  ? "..."
-                                  : sharingEnabled
-                                    ? "Turn off"
-                                    : "Turn on"}
-                              </button>
-                            </div>
-                            {sharingEnabled && (
-                              shareLink ? (
-                                <div className="ed-share-link-row">
-                                  <input
-                                    type="text"
-                                    className="ed-share-input"
-                                    value={shareLink}
-                                    readOnly
-                                    aria-label="Share link"
-                                  />
-                                  <button
-                                    type="button"
-                                    className="ed-share-copy"
-                                    onClick={copyShareLink}
-                                  >
-                                    {copied ? "Copied" : "Copy"}
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="ed-share-new"
-                                  onClick={enableSharing}
-                                  disabled={shareLoading}
-                                >
-                                  Generate new link
-                                </button>
-                              )
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
 
                     <button
                       type="button"
@@ -804,182 +814,269 @@ function Editor() {
                   </div>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().undo().run()}
-                disabled={locked || !editor.can().undo()}
-              >
-                Undo
-              </button>
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().redo().run()}
-                disabled={locked || !editor.can().redo()}
-              >
-                Redo
-              </button>
-
-              <span className="toolbar-sep" />
-
-              <select
-                className="toolbar-select toolbar-font"
-                aria-label="Font"
-                value={fontFamily}
-                onChange={(e) => setTextStyle({ fontFamily: e.target.value })}
-                disabled={locked}
-              >
-                <option value="">Default</option>
-                {FONTS.map((font) => (
-                  <option key={font.label} value={font.value} style={{ fontFamily: font.value }}>
-                    {font.label}
-                  </option>
-                ))}
-                {fontFamily && !FONTS.some((font) => font.value === fontFamily) && (
-                  <option value={fontFamily}>{fontFamily}</option>
-                )}
-              </select>
-
-              <select
-                className="toolbar-select toolbar-size"
-                aria-label="Font size"
-                value={fontSize}
-                onChange={(e) => setTextStyle({ fontSize: e.target.value })}
-                disabled={locked}
-              >
-                {sizeOptions.map((size) => (
-                  <option key={size} value={size}>
-                    {parseInt(size, 10) || size}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="toolbar-select toolbar-style"
-                aria-label="Paragraph style"
-                value={paragraphValue()}
-                onChange={(e) => setParagraphStyle(e.target.value)}
-                disabled={locked}
-              >
-                <option value="p">Normal text</option>
-                <option value="1">Heading 1</option>
-                <option value="2">Heading 2</option>
-                <option value="3">Heading 3</option>
-              </select>
+              <div className="toolbar-center">
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className="tb-icon"
+                  onClick={() => editor?.chain().focus().undo().run()}
+                  disabled={locked || !editor.can().undo()}
+                  aria-label="Undo"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 7v6h6" />
+                    <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="tb-icon"
+                  onClick={() => editor?.chain().focus().redo().run()}
+                  disabled={locked || !editor.can().redo()}
+                  aria-label="Redo"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 7v6h-6" />
+                    <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7" />
+                  </svg>
+                </button>
+              </div>
 
               <span className="toolbar-sep" />
 
-              <button
-                type="button"
-                className={`tb-b${editor?.isActive("bold") ? " active" : ""}`}
-                onClick={() => editor?.chain().focus().toggleBold().run()}
-                disabled={locked}
-                aria-label="Bold"
-              >
-                B
-              </button>
-              <button
-                type="button"
-                className={`tb-i${editor?.isActive("italic") ? " active" : ""}`}
-                onClick={() => editor?.chain().focus().toggleItalic().run()}
-                disabled={locked}
-                aria-label="Italic"
-              >
-                I
-              </button>
-              <button
-                type="button"
-                className={`tb-u${editor?.isActive("underline") ? " active" : ""}`}
-                onClick={() => editor?.chain().focus().toggleUnderline().run()}
-                disabled={locked}
-                aria-label="Underline"
-              >
-                U
-              </button>
-              <button
-                type="button"
-                className={`tb-s${editor?.isActive("strike") ? " active" : ""}`}
-                onClick={() => editor?.chain().focus().toggleStrike().run()}
-                disabled={locked}
-                aria-label="Strikethrough"
-              >
-                S
-              </button>
-              <button
-                type="button"
-                className={`tb-o${editor?.isActive("overline") ? " active" : ""}`}
-                onClick={() => editor?.chain().focus().toggleMark("overline").run()}
-                disabled={locked}
-                aria-label="Overline"
-              >
-                Overline
-              </button>
+              <div className="toolbar-group">
+                <select
+                  className="toolbar-select toolbar-font"
+                  aria-label="Font"
+                  value={fontFamily}
+                  onChange={(e) => setTextStyle({ fontFamily: e.target.value })}
+                  disabled={locked}
+                >
+                  <option value="">Default</option>
+                  {FONTS.map((font) => (
+                    <option key={font.label} value={font.value} style={{ fontFamily: font.value }}>
+                      {font.label}
+                    </option>
+                  ))}
+                  {fontFamily && !FONTS.some((font) => font.value === fontFamily) && (
+                    <option value={fontFamily}>{fontFamily}</option>
+                  )}
+                </select>
+
+                <select
+                  className="toolbar-select toolbar-size"
+                  aria-label="Font size"
+                  value={fontSize}
+                  onChange={(e) => setTextStyle({ fontSize: e.target.value })}
+                  disabled={locked}
+                >
+                  {sizeOptions.map((size) => (
+                    <option key={size} value={size}>
+                      {parseInt(size, 10) || size}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="ed-style" ref={styleMenuRef}>
+                  <button
+                    type="button"
+                    className={`ed-style-btn${styleMenuOpen ? " open" : ""}`}
+                    onClick={() => {
+                      closeFileMenu();
+                      setShareOpen(false);
+                      setStyleMenuOpen((open) => !open);
+                    }}
+                    disabled={locked}
+                    aria-haspopup="menu"
+                    aria-expanded={styleMenuOpen}
+                  >
+                    Font style
+                  </button>
+                  {styleMenuOpen && (
+                    <div className="ed-style-menu" role="menu">
+                      <button
+                        type="button"
+                        className={`ed-file-item${paragraphValue() === "p" ? " active" : ""}`}
+                        role="menuitem"
+                        onClick={() => {
+                          setParagraphStyle("p");
+                          setStyleMenuOpen(false);
+                        }}
+                      >
+                        Paragraph
+                      </button>
+                      <button
+                        type="button"
+                        className={`ed-file-item${paragraphValue() === "1" ? " active" : ""}`}
+                        role="menuitem"
+                        onClick={() => {
+                          setParagraphStyle("1");
+                          setStyleMenuOpen(false);
+                        }}
+                      >
+                        Heading 1
+                      </button>
+                      <button
+                        type="button"
+                        className={`ed-file-item${paragraphValue() === "2" ? " active" : ""}`}
+                        role="menuitem"
+                        onClick={() => {
+                          setParagraphStyle("2");
+                          setStyleMenuOpen(false);
+                        }}
+                      >
+                        Heading 2
+                      </button>
+                      <button
+                        type="button"
+                        className={`ed-file-item${paragraphValue() === "3" ? " active" : ""}`}
+                        role="menuitem"
+                        onClick={() => {
+                          setParagraphStyle("3");
+                          setStyleMenuOpen(false);
+                        }}
+                      >
+                        Heading 3
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
 
               <span className="toolbar-sep" />
 
-              <span className="toolbar-label">Color</span>
-              <select
-                className="toolbar-select"
-                aria-label="Text color"
-                value={currentColor}
-                onChange={(e) => setTextStyle({ color: e.target.value })}
-                disabled={locked}
-              >
-                <option value="">Default</option>
-                {TEXT_COLORS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-                {currentColor && !TEXT_COLORS.some((item) => item.value === currentColor) && (
-                  <option value={currentColor}>Custom</option>
-                )}
-              </select>
-              <input
-                type="color"
-                className="toolbar-color"
-                value={/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(currentColor) ? currentColor : "#171717"}
-                onChange={(e) => setTextStyle({ color: e.target.value })}
-                disabled={locked}
-                aria-label="Custom text color"
-              />
-
-              <span className="toolbar-label">Highlight</span>
-              <select
-                className="toolbar-select"
-                aria-label="Highlight"
-                value={currentHighlight}
-                onChange={(e) => applyHighlight(e.target.value)}
-                disabled={locked}
-              >
-                {HIGHLIGHTS.map((item) => (
-                  <option key={item.label} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-                {currentHighlight && !HIGHLIGHTS.some((item) => item.value === currentHighlight) && (
-                  <option value={currentHighlight}>Custom</option>
-                )}
-              </select>
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className={`tb-b${editor?.isActive("bold") ? " active" : ""}`}
+                  onClick={() => editor?.chain().focus().toggleBold().run()}
+                  disabled={locked}
+                  aria-label="Bold"
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  className={`tb-i${editor?.isActive("italic") ? " active" : ""}`}
+                  onClick={() => editor?.chain().focus().toggleItalic().run()}
+                  disabled={locked}
+                  aria-label="Italic"
+                >
+                  I
+                </button>
+                <button
+                  type="button"
+                  className={`tb-u${editor?.isActive("underline") ? " active" : ""}`}
+                  onClick={() => editor?.chain().focus().toggleUnderline().run()}
+                  disabled={locked}
+                  aria-label="Underline"
+                >
+                  U
+                </button>
+                <button
+                  type="button"
+                  className={`tb-s${editor?.isActive("strike") ? " active" : ""}`}
+                  onClick={() => editor?.chain().focus().toggleStrike().run()}
+                  disabled={locked}
+                  aria-label="Strikethrough"
+                >
+                  S
+                </button>
+                <button
+                  type="button"
+                  className={`tb-o${editor?.isActive("overline") ? " active" : ""}`}
+                  onClick={() => editor?.chain().focus().toggleMark("overline").run()}
+                  disabled={locked}
+                  aria-label="Overline"
+                >
+                  O
+                </button>
+              </div>
 
               <span className="toolbar-sep" />
 
-              <button
-                type="button"
-                className={editor?.isActive("bulletList") ? "active" : ""}
-                onClick={() => editor?.chain().focus().toggleBulletList().run()}
-                disabled={locked}
-              >
-                Bullets
-              </button>
-              <button
-                type="button"
-                className={editor?.isActive("orderedList") ? "active" : ""}
-                onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-                disabled={locked}
-              >
-                Numbered
-              </button>
+              <div className="toolbar-group">
+                <span className="toolbar-label">Color</span>
+                <select
+                  className="toolbar-select"
+                  aria-label="Text color"
+                  value={currentColor}
+                  onChange={(e) => setTextStyle({ color: e.target.value })}
+                  disabled={locked}
+                >
+                  <option value="">Default</option>
+                  {TEXT_COLORS.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                  {currentColor && !TEXT_COLORS.some((item) => item.value === currentColor) && (
+                    <option value={currentColor}>Custom</option>
+                  )}
+                </select>
+                <input
+                  type="color"
+                  className="toolbar-color"
+                  value={/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(currentColor) ? currentColor : "#171717"}
+                  onChange={(e) => setTextStyle({ color: e.target.value })}
+                  disabled={locked}
+                  aria-label="Custom text color"
+                />
+
+                <span className="toolbar-label">Highlight</span>
+                <select
+                  className="toolbar-select"
+                  aria-label="Highlight"
+                  value={currentHighlight}
+                  onChange={(e) => applyHighlight(e.target.value)}
+                  disabled={locked}
+                >
+                  {HIGHLIGHTS.map((item) => (
+                    <option key={item.label} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                  {currentHighlight && !HIGHLIGHTS.some((item) => item.value === currentHighlight) && (
+                    <option value={currentHighlight}>Custom</option>
+                  )}
+                </select>
+              </div>
+
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className={`tb-icon${editor?.isActive("bulletList") ? " active" : ""}`}
+                  onClick={() => editor?.chain().focus().toggleBulletList().run()}
+                  disabled={locked}
+                  aria-label="Bullet list"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <circle cx="4" cy="6" r="1.6" />
+                    <circle cx="4" cy="12" r="1.6" />
+                    <circle cx="4" cy="18" r="1.6" />
+                    <rect x="8" y="5" width="13" height="2" rx="0.5" />
+                    <rect x="8" y="11" width="13" height="2" rx="0.5" />
+                    <rect x="8" y="17" width="13" height="2" rx="0.5" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className={`tb-icon${editor?.isActive("orderedList") ? " active" : ""}`}
+                  onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+                  disabled={locked}
+                  aria-label="Numbered list"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <text x="1" y="8" fontSize="7" fontFamily="Arial, sans-serif">1</text>
+                    <text x="1" y="14.5" fontSize="7" fontFamily="Arial, sans-serif">2</text>
+                    <text x="1" y="21" fontSize="7" fontFamily="Arial, sans-serif">3</text>
+                    <rect x="9" y="5" width="12" height="2" rx="0.5" />
+                    <rect x="9" y="11.5" width="12" height="2" rx="0.5" />
+                    <rect x="9" y="18" width="12" height="2" rx="0.5" />
+                  </svg>
+                </button>
+              </div>
+              </div>
             </div>
 
             <input
