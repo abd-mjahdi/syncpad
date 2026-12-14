@@ -65,6 +65,30 @@ const EMPTY_TIPTAP_DOC = {
   content: [{ type: "paragraph" }],
 };
 
+function shareUrlFor(documentId, token) {
+  if (!documentId || !token) return "";
+  return `${window.location.origin}/documents/${documentId}?token=${encodeURIComponent(token)}`;
+}
+
+async function copyText(text, input) {
+  if (navigator.clipboard?.writeText && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+
+  if (!input) {
+    throw new Error("clipboard unavailable");
+  }
+
+  input.focus();
+  input.select();
+  input.setSelectionRange(0, input.value.length);
+  const copied = document.execCommand("copy");
+  if (!copied) {
+    throw new Error("clipboard unavailable");
+  }
+}
+
 function Editor() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -109,6 +133,7 @@ function EditorSession({ documentId, sharingToken }) {
   const navigateRef = useRef(navigate);
   const fileMenuRef = useRef(null);
   const shareMenuRef = useRef(null);
+  const shareInputRef = useRef(null);
   const styleMenuRef = useRef(null);
   const importInputRef = useRef(null);
 
@@ -323,7 +348,7 @@ function EditorSession({ documentId, sharingToken }) {
         headers: authHeaders(sharingToken),
       });
       setSharingEnabled(true);
-      setShareLink(data.shareLink || "");
+      setShareLink(shareUrlFor(id, data.sharingToken) || data.shareLink || "");
       setCopied(false);
     } catch (err) {
       setError(err.message || "Could not enable sharing.");
@@ -353,11 +378,11 @@ function EditorSession({ documentId, sharingToken }) {
   async function copyShareLink() {
     if (!shareLink) return;
     try {
-      await navigator.clipboard.writeText(shareLink);
+      await copyText(shareLink, shareInputRef.current);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError("Could not copy the link.");
+      shareInputRef.current?.select();
     }
   }
 
@@ -641,6 +666,7 @@ function EditorSession({ documentId, sharingToken }) {
                       shareLink ? (
                         <div className="ed-share-link-row">
                           <input
+                            ref={shareInputRef}
                             type="text"
                             className="ed-share-input"
                             value={shareLink}

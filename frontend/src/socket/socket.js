@@ -1,9 +1,8 @@
 
 import { io } from "socket.io-client";
+import { getSocketUrl } from "../services/apiBase";
 
-const SOCKET_URL = (import.meta.env.VITE_API_URL || "http://localhost:8080/api").replace(/\/api$/, "");
-
-const socket = io(SOCKET_URL, {
+const socket = io(getSocketUrl(), {
   autoConnect: false,
   auth: (callback) => {
     let username = "";

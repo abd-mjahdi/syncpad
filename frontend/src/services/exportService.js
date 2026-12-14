@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL;
+import { getApiUrl } from "./apiBase";
 
 function fallbackFilename(title, format) {
   const cleaned = String(title || "Untitled")
@@ -30,7 +30,7 @@ export async function downloadDocumentExport({
   };
   if (sharingToken) headers["x-sharing-token"] = sharingToken;
 
-  const response = await fetch(`${API_URL}/documents/${documentId}/export`, {
+  const response = await fetch(`${getApiUrl()}/documents/${documentId}/export`, {
     method: "POST",
     headers,
     body: JSON.stringify({ format, title, content }),

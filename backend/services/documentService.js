@@ -68,12 +68,9 @@ export const enableDocumentSharing = async (document, permission) => {
 
   await document.save();
 
-  const baseUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-
   return {
     enabled: true,
     sharingToken: rawToken,
-    shareLink: `${baseUrl}/documents/${document._id}?token=${rawToken}`,
   };
 };
 

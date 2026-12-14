@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL;
+import { getApiUrl } from "./apiBase";
 
 export async function importDocumentDocx({ documentId, file, sharingToken }) {
   const token = localStorage.getItem("token");
@@ -10,7 +10,7 @@ export async function importDocumentDocx({ documentId, file, sharingToken }) {
   const body = new FormData();
   body.append("file", file);
 
-  const response = await fetch(`${API_URL}/documents/${documentId}/import`, {
+  const response = await fetch(`${getApiUrl()}/documents/${documentId}/import`, {
     method: "POST",
     headers,
     body,

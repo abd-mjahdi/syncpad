@@ -1,7 +1,7 @@
-const API_URL = import.meta.env.VITE_API_URL;
+import { getApiUrl } from "./apiBase";
 
 const api = async (endpoint, options = {}) => {
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await fetch(`${getApiUrl()}${endpoint}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
