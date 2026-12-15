@@ -1,0 +1,330 @@
+% Rapport de projet SyncPad
+% Module WebModern, semestre S9, annee universitaire 2026/2027
+% Compilation Overleaf : pdfLaTeX. Compiler deux fois pour mettre a jour
+% la table des matieres et la table des figures.
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+
+\usetikzlibrary{arrows.meta,positioning,fit,calc,babel}
+
+\onehalfspacing
+\setlength{\parskip}{0.3em}
+\setlength{\parindent}{1em}
+\setlist[itemize]{leftmargin=1.35em, itemsep=0.18em, topsep=0.35em}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=0.18em, topsep=0.35em}
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+
+\hypersetup{
+  pdftitle={SyncPad, editeur collaboratif de documents en temps reel},
+  pdfsubject={Rapport de projet, module WebModern, S9},
+  pdfauthor={Abdelouahab Mjahdi, Sif Eddine Toumi}
+}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{0.6cm}
+
+{\large Université Hassan 1er}\\[0.25em]
+{\large École Nationale des Sciences Appliquées de Berrechid}
+
+\vspace{0.7cm}
+{\rule{0.72\textwidth}{0.8pt}}
+
+\vspace{1.1cm}
+{\large Module WebModern}\\[0.35em]
+{\large Semestre S9}\\[0.35em]
+{\large Année universitaire 2026/2027}
+
+\vspace{1.4cm}
+{\LARGE\bfseries Projet}
+
+\vspace{1.1cm}
+{\Huge\bfseries SyncPad}
+
+\vspace{0.7cm}
+{\Large Éditeur collaboratif de documents en temps réel}
+
+\vspace{1.5cm}
+{\rule{0.72\textwidth}{0.8pt}}
+
+\vspace{1.4cm}
+\begin{minipage}{0.88\textwidth}
+\centering
+{\large\textit{Réalisé par}}\\[0.55em]
+{\large Abdelouahab Mjahdi}\\[0.25em]
+{\large Sif Eddine Toumi}
+
+\vspace{1.1cm}
+{\large\textit{Encadré par}}\\[0.55em]
+{\large Pr. Jarrar}
+\end{minipage}
+
+\vfill
+{\large Rapport de projet}\\[0.2em]
+{\large 2026/2027}
+\end{titlepage}
+
+\tableofcontents
+\vspace{1.1cm}
+\listoffigures
+\newpage
+
+\section{Introduction}
+
+SyncPad est un éditeur de documents collaboratif, réalisé pour le module WebModern (semestre~S9). La question du projet est simple : plusieurs personnes doivent pouvoir modifier le même document dans un navigateur, en même temps, sans s'écraser, et sans s'échanger des fichiers.
+
+Ce n'est pas une suite bureautique. Le travail porte sur un document unique, une synchronisation continue, et une frontière nette entre deux logiques : la gestion (comptes, fichiers, partage) et la collaboration (frappes, curseurs, fusion).
+
+\section{Contexte et problématique}
+
+Deux situations courantes cassent le travail de groupe.
+
+\begin{itemize}
+  \item Le document circule en pièce jointe. Chacun a une copie. Les versions divergent. Fusionner ces copies n'est pas de l'écriture.
+  \item Deux personnes tapent en même temps. Si l'application remplace le fichier à chaque sauvegarde, la dernière copie gagne et l'autre disparaît.
+\end{itemize}
+
+SyncPad part de là : un document hébergé sur le serveur, ouvert dans le navigateur, des mises à jour compactes plutôt qu'un fichier entier renvoyé à chaque frappe. La copie en base n'alimente pas le temps réel. C'est une photographie, pour survivre à un rafraîchissement.
+
+\section{Présentation de l'application}
+
+L'usage suit un chemin court : compte, tableau de bord, éditeur. Un document peut être ouvert par son propriétaire, par un éditeur autorisé, ou via un lien de partage.
+
+\begin{itemize}
+  \item Éditeur riche (titres, listes, styles).
+  \item Frappes visibles chez les autres participants, curseurs inclus.
+  \item Sauvegarde automatique, sans bouton Enregistrer.
+  \item Import Word (\texttt{.docx}), export Word et PDF.
+\end{itemize}
+
+L'export part de l'état visible dans l'éditeur, y compris les frappes pas encore écrites en base. L'import remplace le document collaboratif, pour que les clients déjà connectés voient le texte importé.
+
+\section{Architecture générale}
+
+Trois étages : un client React (Vite, port~3000), un serveur Node.js (Express et Socket.IO, port~8080), MongoDB. Le client ne parle pas à la base. Vite proxifie \texttt{/api} et \texttt{/socket.io}. Docker Compose lance les trois processus.
+
+À l'intérieur du serveur, deux canaux restent séparés. Ils ne transportent pas les mêmes données.
+
+\begin{itemize}
+  \item \textbf{REST} (\texttt{/api/auth}, \texttt{/api/documents}) : comptes, liste, partage, import, export. JWT dans l'en-tête \texttt{Authorization}. Pas de frappes.
+  \item \textbf{Temps réel} (Socket.IO) : le même JWT à la poignée de main, puis \texttt{join-document}, puis des messages binaires \texttt{yjs-message}. Pas de login, pas de PDF.
+\end{itemize}
+
+La figure~\ref{fig:architecture} montre ces deux flèches. MongoDB reçoit d'un côté les utilisateurs et les métadonnées, de l'autre les photographies du document collaboratif.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, very thick, align=center, inner sep=5pt, minimum height=1.2cm, minimum width=3.15cm},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (ca) {Client A\\TipTap + Yjs};
+\node[box, below=0.28cm of ca] (cb) {Client B\\TipTap + Yjs};
+\node[draw, very thick, inner sep=9pt, fit=(ca)(cb)] (fe) {};
+\node[font=\small\bfseries, above=0.12cm of fe.north] {Frontend};
+\node[font=\scriptsize, below=0.08cm of fe.south] {React + Vite (port 3000)};
+
+\node[box, right=2.6cm of ca] (rest) {API REST\\JWT + bcrypt};
+\node[box, right=2.6cm of cb] (live) {Socket.IO + Y.Doc};
+\node[draw, very thick, inner sep=9pt, fit=(rest)(live)] (be) {};
+\node[font=\small\bfseries, above=0.12cm of be.north] {Backend};
+\node[font=\scriptsize, below=0.08cm of be.south] {Node.js + Express (port 8080)};
+
+\node[box, minimum height=1.55cm, right=2.5cm of be] (db) {\textbf{MongoDB}\\users, documents\\{\scriptsize yjsState + content}};
+
+\draw[arr] ([yshift=3mm]fe.east) -- node[above, font=\scriptsize]{REST + JWT} (rest.west);
+\draw[arr] ([yshift=-3mm]fe.east) -- node[below, font=\scriptsize]{yjs-message} (live.west);
+\draw[arr] (rest.east) -- node[above, font=\scriptsize]{users, documents} (db.west);
+\draw[arr, dashed] (live.east) -- node[below, font=\scriptsize]{debounce 300~ms} (db.west);
+\end{tikzpicture}
+\caption{Architecture de SyncPad : canal REST et canal temps réel, base à part.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Collaboration en temps réel}
+
+La fusion ne passe pas par la transformation opérationnelle. Elle passe par Yjs (CRDT). Le serveur n'est pas un séquenceur. C'est un pair qui tient, pour chaque document ouvert, un \texttt{Y.Doc} en mémoire. Ce document mémoire est le point de convergence. Ce n'est pas MongoDB.
+
+\begin{itemize}
+  \item Chaque item porte un identifiant unique.
+  \item Deux insertions au même endroit reçoivent un ordre stable.
+  \item Insertion et suppression concurrentes se fusionnent, sans matrice de positions.
+  \item Une mise à jour déjà appliquée peut revenir : elle est ignorée.
+  \item Une mise à jour en retard s'intègre quand même. Tous les clients n'ont pas besoin du même ordre linéaire.
+\end{itemize}
+
+\subsection{Cycle de vie d'une modification}
+
+Une frappe déclenche deux suites distinctes : la diffusion (immédiate) et la persistance (différée). La figure~\ref{fig:cycle} les sépare.
+
+\begin{enumerate}
+  \item TipTap écrit la frappe dans le fragment Yjs \texttt{default}.
+  \item Le client envoie un \texttt{yjs-message} binaire.
+  \item Le serveur l'applique au \texttt{Y.Doc} si le socket est rattaché et si le droit est propriétaire ou éditeur.
+  \item Diffusion vers les autres clients, pas vers l'émetteur. TipTap redessine chez eux.
+  \item À part : debounce d'environ 300~ms, puis écriture MongoDB.
+\end{enumerate}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  actor/.style={draw, very thick, align=center, minimum width=2.7cm, minimum height=1.15cm, inner sep=4pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[actor] (a) {Client A\\TipTap + Yjs};
+\node[actor, right=1.7cm of a] (s) {Serveur\\Y.Doc mémoire};
+\node[actor, right=1.7cm of s] (b) {Client B\\TipTap + Yjs};
+\node[actor, below=2.15cm of s] (m) {MongoDB};
+
+\draw[arr] (a) -- node[above, font=\scriptsize]{yjs-message} (s);
+\draw[arr] (s) -- node[above, font=\scriptsize, align=center]{diffusion\\hors émetteur} (b);
+\draw[arr, dashed] (s) -- node[right, font=\scriptsize, align=left]{debounce 300~ms\\yjsState + content} (m);
+\end{tikzpicture}
+\caption{Cycle de vie d'une modification : temps réel d'un côté, sauvegarde de l'autre.}
+\label{fig:cycle}
+\end{figure}
+
+\subsection{Connexion, présence et reprise}
+
+Avant la première frappe, client et serveur s'alignent.
+
+\begin{enumerate}
+  \item \texttt{document-joined}, puis étape~1 Yjs (vecteur d'état du client).
+  \item Le serveur répond par l'étape~2 (mises à jour manquantes) et envoie sa propre étape~1.
+  \item TipTap n'est lié qu'après l'étape~2, pour éviter un éditeur vide.
+\end{enumerate}
+
+Deux présences, deux messages :
+
+\begin{itemize}
+  \item Salle Socket.IO (identifiant du document) : liste \texttt{room-users}, titres.
+  \item Awareness Yjs, dans \texttt{yjs-message} : curseurs.
+\end{itemize}
+
+À la reconnexion : même chemin (jeton, jointure, sync contre le \texttt{Y.Doc} mémoire). Si la session n'existe plus, le \texttt{Y.Doc} est reconstruit depuis \texttt{yjsState}, ou à défaut depuis le JSON \texttt{content}. Si le serveur s'arrête avant le debounce, les dernières frappes peuvent manquer. Ce n'est pas un oubli du CRDT. C'est le prix d'une persistance différée.
+
+\section{Persistance}
+
+Le temps réel n'écrit pas à chaque frappe. Il photographie l'état fusionné du \texttt{Y.Doc}.
+
+\begin{itemize}
+  \item En base : titre, propriétaire, partage, \texttt{content} (JSON TipTap), \texttt{yjsState} (binaire, caché des réponses d'API).
+  \item Écriture après une pause d'environ 300~ms, ou tout de suite quand le dernier client part.
+  \item Pas un journal d'opérations : un état compact, plus un JSON pour l'API et l'export.
+  \item Tant que des clients sont là, ils lisent la mémoire. La base sert au rechargement, à une reconnexion sans session, ou à un redémarrage.
+  \item Pas de délai maximal. Si les frappes ne s'arrêtent jamais 300~ms, l'écriture attend une pause ou le dernier départ.
+\end{itemize}
+
+\section{Import et export}
+
+Le JSON TipTap (JSON ProseMirror) n'est pas un fichier Word. La bibliothèque \texttt{docx} ne le lit pas. Elle construit un fichier à partir de \texttt{Paragraph} et \texttt{TextRun}. La traduction est donc écrite dans le projet. L'export est une requête REST : le client envoie le JSON visible, pas forcément celui déjà en base.
+
+La figure~\ref{fig:export} résume les deux sens. Un seul parcours JSON donne Word et PDF. L'import prend une autre bibliothèque (Mammoth), puis un second traducteur vers TipTap, puis le remplacement du \texttt{Y.Doc} vivant. Le round-trip n'est pas une copie conforme de Word : titres, listes et styles connus passent, le reste n'est pas promis.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, very thick, align=center, inner sep=5pt, minimum height=1.05cm, minimum width=2.55cm},
+  arr/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[box] (j1) {JSON TipTap};
+\node[box, right=0.85cm of j1] (b1) {tiptapToBlocks};
+\node[box, right=0.85cm of b1] (d1) {Paragraph\\TextRun};
+\node[box, right=0.85cm of d1] (w1) {fichier .docx};
+
+\draw[arr] (j1) -- (b1);
+\draw[arr] (b1) -- (d1);
+\draw[arr] (d1) -- (w1);
+
+\node[font=\small, anchor=east] at ([xshift=-0.25cm]j1.west) {Export};
+
+\node[box, below=0.85cm of j1] (w2) {fichier .docx};
+\node[box, right=0.85cm of w2] (m2) {Mammoth\\HTML};
+\node[box, right=0.85cm of m2] (h2) {htmlToTiptap};
+\node[box, right=0.85cm of h2] (j2) {JSON TipTap};
+
+\draw[arr] (w2) -- (m2);
+\draw[arr] (m2) -- (h2);
+\draw[arr] (h2) -- (j2);
+
+\node[font=\small, anchor=east] at ([xshift=-0.25cm]w2.west) {Import};
+\end{tikzpicture}
+\caption{Export et import : deux traductions distinctes, aucune bibliothèque ne parle JSON ProseMirror nativement.}
+\label{fig:export}
+\end{figure}
+
+\section{Authentification et partage}
+
+Yjs fusionne du texte. Il ne décide pas qui a le droit d'écrire. Cette couche reste à côté du CRDT.
+
+\begin{itemize}
+  \item Compte : nom, courriel, mot de passe. Mot de passe haché (bcrypt), jamais en clair.
+  \item JWT d'une heure, présenté à REST et à Socket.IO. Sans jeton, le socket est refusé dès la poignée de main.
+  \item Partage : jeton de lien haché sur le document, pas un second compte. Révoquer le lien l'invalide.
+  \item Droits (propriétaire, éditeur) vérifiés à la jointure, puis à chaque mise à jour Yjs ou changement de titre.
+\end{itemize}
+
+\section{Pile logicielle}
+
+La figure~\ref{fig:pile} nomme les briques. Aucune ne fait le travail d'une autre.
+
+\begin{itemize}
+  \item TipTap n'exporte pas vers Word. \texttt{docx} ne lit pas du JSON ProseMirror.
+  \item Socket.IO transporte des octets. Yjs fusionne.
+  \item Express authentifie et sert des fichiers. MongoDB retient des photographies.
+\end{itemize}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  cell/.style={draw, very thick, minimum width=2.35cm, minimum height=0.95cm, align=center, inner sep=3pt}
+]
+\node[cell] (c1) {React};
+\node[cell, right=0.35cm of c1] (c2) {Vite};
+\node[cell, right=0.35cm of c2] (c3) {TipTap};
+\node[cell, right=0.35cm of c3] (c4) {Yjs};
+
+\node[cell, below=0.55cm of c1] (s1) {Node.js};
+\node[cell, right=0.35cm of s1] (s2) {Express};
+\node[cell, right=0.35cm of s2] (s3) {Socket.IO};
+\node[cell, right=0.35cm of s3] (s4) {MongoDB};
+
+\node[font=\scriptsize, anchor=east] at ([xshift=-0.35cm]c1.west) {Client};
+\node[font=\scriptsize, anchor=east] at ([xshift=-0.35cm]s1.west) {Serveur};
+\end{tikzpicture}
+\caption{Pile logicielle de SyncPad.}
+\label{fig:pile}
+\end{figure}
+
+\section{Conclusion}
+
+Un éditeur collaboratif tient si l'on ne mélange pas les canaux.
+
+\begin{itemize}
+  \item Document vivant : \texttt{Y.Doc} en mémoire, sync Socket.IO.
+  \item Base : photographie, pas la source du temps réel.
+  \item REST : comptes, droits, fichiers.
+  \item Export Word : traducteur écrit dans le projet, pas une bibliothèque qui comprend TipTap.
+\end{itemize}
+
+Le périmètre est volontairement étroit (un schéma d'éditeur, un debounce simple, un Word imparfait). Ces bornes laissent voir le mécanisme, au lieu de le cacher derrière une suite bureautique.
+
+\end{document}
