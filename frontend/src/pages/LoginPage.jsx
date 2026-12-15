@@ -3,6 +3,7 @@ import { useState } from "react";
 import { login } from "../services/authService";
 import { useLocation, useNavigate } from "react-router-dom";
 import socket from "../socket/socket";
+import Brand from "../components/Brand";
 import "../auth.css";
 
 function LoginPage() {
@@ -50,6 +51,7 @@ function LoginPage() {
   return (
     <div className="auth-container">
       <div className="auth-card">
+        <Brand to="/" size="md" />
         <div className="auth-header">
           <h1>Welcome back</h1>
         </div>

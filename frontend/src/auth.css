@@ -24,6 +24,10 @@
   padding: 36px 32px 28px;
 }
 
+.auth-card .brand {
+  margin-bottom: 24px;
+}
+
 .auth-header {
   margin-bottom: 28px;
 }

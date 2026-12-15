@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import Brand from "../components/Brand";
 import "../home.css";
 
 function Home() {
@@ -6,7 +7,7 @@ function Home() {
     <div className="home">
       <div className="hero-card">
         <nav className="navbar">
-          <Link to="/" className="logo">SyncPad</Link>
+          <Brand to="/" size="lg" />
 
           <div className="nav-links">
             <Link to="/login" className="nav-link">Sign in</Link>

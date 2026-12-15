@@ -12,6 +12,7 @@ import { importDocumentDocx } from "../services/importService";
 import { HighlightMark, OverlineMark, TextStyleMark } from "../editor/marks";
 import { YJS_FRAGMENT, colorForUser } from "../collab/constants";
 import { createCollabConnection } from "../collab/provider";
+import Brand from "../components/Brand";
 import "../editor.css";
 
 const FONTS = [
@@ -543,10 +544,7 @@ function EditorSession({ documentId, sharingToken }) {
 
       <aside className={`ed-sidebar${sidebarOpen ? " open" : ""}`} aria-hidden={!sidebarOpen}>
         <div className="ed-sidebar-header">
-          <div className="ed-sidebar-user">
-            <strong>{user?.username || "Account"}</strong>
-            <span>{user?.email || ""}</span>
-          </div>
+          <Brand to="/dashboard" size="sm" />
           <button
             type="button"
             className="ed-sidebar-close"
@@ -554,6 +552,10 @@ function EditorSession({ documentId, sharingToken }) {
           >
             Close
           </button>
+        </div>
+        <div className="ed-sidebar-user">
+          <strong>{user?.username || "Account"}</strong>
+          <span>{user?.email || ""}</span>
         </div>
 
         <nav className="ed-sidebar-nav">
@@ -590,7 +592,7 @@ function EditorSession({ documentId, sharingToken }) {
             >
               Menu
             </button>
-            <Link to="/dashboard" className="ed-logo">SyncPad</Link>
+            <Brand to="/dashboard" size="sm" className="brand--compact-mobile" />
           </div>
 
           <div className="ed-center">

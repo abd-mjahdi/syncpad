@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { updateUsername } from "../services/authService";
+import Brand from "../components/Brand";
 import "../dashboard.css";
 
 function getUser() {
@@ -56,7 +57,7 @@ function Profile() {
     <div className="dash">
       <nav className="dash-navbar">
         <div className="dash-navbar-inner">
-          <Link to="/dashboard" className="dash-logo">SyncPad</Link>
+          <Brand to="/dashboard" size="md" />
           <div className="dash-user">
             <span className="dash-username">{name || "Account"}</span>
             <div className="dash-actions">

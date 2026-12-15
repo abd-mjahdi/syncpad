@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { register } from "../services/authService";
 import { useNavigate } from "react-router-dom";
+import Brand from "../components/Brand";
 import "../auth.css";
 
 function RegisterPage() {
@@ -41,6 +42,7 @@ function RegisterPage() {
   return (
     <div className="auth-container">
       <div className="auth-card">
+        <Brand to="/" size="md" />
         <div className="auth-header">
           <h1>Create an account</h1>
         </div>
