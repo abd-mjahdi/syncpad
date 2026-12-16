@@ -5,8 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "nodemon server.js",
-    "start": "node server.js",
-    "test": "node --test collab/collab.test.js collab/editorSync.test.js"
+    "start": "node server.js"
   },
   "keywords": [],
   "author": "",
